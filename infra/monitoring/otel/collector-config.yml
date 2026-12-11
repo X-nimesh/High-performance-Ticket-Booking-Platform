@@ -1,0 +1,45 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 75
+    spike_limit_percentage: 20
+
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+exporters:
+  # Local development intentionally keeps traces visible in collector logs. No durable
+  # trace store is provisioned. A production OTLP backend is a human infrastructure
+  # decision; see docs/RELIABILITY.md and docs/DEPLOYMENT.md.
+  debug:
+    verbosity: basic
+
+  # Example production exporter. Do not enable without a real endpoint and credentials.
+  # otlphttp:
+  #   endpoint: ${env:OTEL_TRACES_ENDPOINT}
+  #   headers:
+  #     authorization: ${env:OTEL_TRACES_AUTHORIZATION}
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]

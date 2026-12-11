@@ -1,0 +1,37 @@
+{
+  "name": "techkraft-booking-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @techkraft/api --filter @techkraft/web dev",
+    "dev:api": "pnpm --filter @techkraft/api dev",
+    "dev:web": "pnpm --filter @techkraft/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @techkraft/api test",
+    "test:integration": "pnpm --filter @techkraft/api test:integration",
+    "monitoring:up": "bash scripts/monitoring-up.sh",
+    "monitoring:down": "docker compose --profile app --profile monitoring --profile multi down",
+    "load:single": "bash scripts/run-load.sh single",
+    "load:multi": "bash scripts/run-load.sh multi",
+    "load:dashboard": "bash scripts/load-dashboard.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-config-prettier": "^10.1.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

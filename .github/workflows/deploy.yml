@@ -1,0 +1,246 @@
+name: deploy-production-example
+
+# Manual only. Production approval is enforced by the GitHub "production" environment,
+# which must be configured with required reviewers. This workflow never runs on push.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Confirm a production deploy. No tests or gates are bypassed.'
+        type: boolean
+        required: true
+        default: false
+      run_migrations:
+        description: 'Run expand-compatible migrations before the API deployment.'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+  ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+  ECS_TASK_DEFINITION: ${{ vars.ECS_TASK_DEFINITION }}
+  FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
+  CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+  API_BASE_URL: ${{ vars.API_BASE_URL }}
+  DB_SECRET_ARN: ${{ vars.DB_SECRET_ARN }}
+  AWS_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+
+jobs:
+  verify:
+    name: Required checks
+    if: ${{ inputs.confirm_deploy == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: booking
+          POSTGRES_PASSWORD: booking_ci_only
+          POSTGRES_DB: booking
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U booking -d booking"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://booking:booking_ci_only@localhost:5432/booking
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:integration
+      - run: pnpm build
+
+  build-and-push:
+    name: Publish immutable image
+    needs: verify
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-booking-build-${{ github.run_id }}
+
+      - id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - id: image
+        env:
+          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          IMAGE_TAG: sha-${{ github.sha }}
+        run: |
+          echo "image=${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: ${{ steps.image.outputs.image }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  migrate:
+    name: Expand-compatible database migration
+    needs: build-and-push
+    if: ${{ inputs.run_migrations == true }}
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-booking-migrate-${{ github.run_id }}
+
+      - name: Resolve database credentials from Secrets Manager
+        run: |
+          set -euo pipefail
+          secret_json=$(aws secretsmanager get-secret-value \
+            --secret-id "$DB_SECRET_ARN" \
+            --query SecretString --output text)
+          db_user=$(jq -r .username <<<"$secret_json")
+          db_password=$(jq -r .password <<<"$secret_json")
+          db_host=$(jq -r .host <<<"$secret_json")
+          db_port=$(jq -r .port <<<"$secret_json")
+          db_name=$(jq -r .dbname <<<"$secret_json")
+          encoded_password=$(jq -rn --arg value "$db_password" '$value|@uri')
+          {
+            echo "DATABASE_URL=postgresql://${db_user}:${encoded_password}@${db_host}:${db_port}/${db_name}"
+            echo "ALLOW_DB_MIGRATIONS=true"
+            echo "MIGRATION_KIND=expand"
+          } >> "$GITHUB_ENV"
+
+      # Fails closed until the human owner chooses and implements a migration tool.
+      # This workflow never runs destructive or contract migrations.
+      - name: Run migration runner
+        run: bash scripts/migrate.sh
+
+  deploy-api:
+    name: ECS rolling deployment and health verification
+    needs: [build-and-push, migrate]
+    if: ${{ always() && needs.build-and-push.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-booking-deploy-${{ github.run_id }}
+
+      - id: task-definition
+        run: |
+          set -euo pipefail
+          aws ecs describe-task-definition \
+            --task-definition "${ECS_TASK_DEFINITION}" \
+            --query taskDefinition > task-definition.json
+
+      - id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: api
+          image: ${{ needs.build-and-push.outputs.image }}
+
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: ${{ env.ECS_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+
+      - name: Verify deployment health
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error "${API_BASE_URL}/api/health/ready"; then
+              exit 0
+            fi
+            echo "Health check attempt ${attempt} failed; retrying in 15s."
+            sleep 15
+          done
+          echo "Deployment health verification failed. Automatic rollback is configured" >&2
+          echo "by the ECS deployment circuit breaker; see docs/runbooks/failed-deployment.md." >&2
+          exit 1
+
+  deploy-frontend:
+    name: S3 and CloudFront frontend deployment
+    needs: build-and-push
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build frontend against the deployed API
+        env:
+          VITE_API_BASE_URL: ${{ env.API_BASE_URL }}
+        run: pnpm --filter @techkraft/web build
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-booking-frontend-${{ github.run_id }}
+
+      - name: Upload hashed static assets
+        run: |
+          set -euo pipefail
+          aws s3 sync apps/web/dist "s3://${FRONTEND_BUCKET}/" --delete
+
+      - name: Invalidate CloudFront
+        run: |
+          set -euo pipefail
+          aws cloudfront create-invalidation \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
+            --paths '/*'

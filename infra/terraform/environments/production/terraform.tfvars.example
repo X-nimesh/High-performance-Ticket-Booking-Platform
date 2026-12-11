@@ -1,0 +1,29 @@
+# Copy to terraform.tfvars and adjust. Never put credentials, passwords, or account
+# secrets in this file. RDS manages the database password in Secrets Manager.
+
+project_name = "techkraft-booking"
+aws_region   = "us-east-1"
+
+# Required. This is a GitHub repository identity, not an AWS credential.
+github_repo = "your-org/techkraft-booking-platform"
+
+# If the account already has a GitHub OIDC provider, set this false and supply the ARN.
+create_github_oidc_provider = true
+github_oidc_provider_arn    = ""
+
+# Network placeholders. Review before applying.
+public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
+private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24"]
+single_nat_gateway   = true
+
+# Deployment image tag is normally replaced by the workflow with a commit SHA.
+container_image_tag = "bootstrap"
+
+# TLS is not optional for a real production deployment. Supply an ACM ARN.
+alb_certificate_arn            = ""
+frontend_acm_certificate_arn   = ""
+frontend_domain_aliases        = []
+
+# Leave tracing disabled until a collector/backend exists.
+otel_enabled           = false
+otel_collector_endpoint = ""
