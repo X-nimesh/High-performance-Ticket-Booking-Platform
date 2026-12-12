@@ -1,8 +1,6 @@
 import { startTracing } from './tracing';
 
-const enabled = ['1', 'true', 'yes', 'on'].includes(
-  (process.env.OTEL_ENABLED ?? '').toLowerCase(),
-);
+const enabled = ['1', 'true', 'yes', 'on'].includes((process.env.OTEL_ENABLED ?? '').toLowerCase());
 
 const endpoint =
   process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ??

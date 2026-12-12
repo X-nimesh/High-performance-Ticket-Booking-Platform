@@ -260,7 +260,10 @@
       "description": "Do not page on every 4xx. Expected business rejections belong in the booking dashboard, not the technical error SLO.",
       "gridPos": { "h": 5, "w": 24, "x": 0, "y": 21 },
       "id": 10,
-      "options": { "content": "## Error taxonomy\n\n- **5xx**: technical failures; candidates for availability SLI and paging.\n- **4xx**: validation, conflict, idempotency, rate-limit and readiness outcomes; usually expected.\n- **Business metrics**: only meaningful after the human booking implementation records them at transaction boundaries.\n- **No data**: absence of evidence, not evidence of absence.", "mode": "markdown" },
+      "options": {
+        "content": "## Error taxonomy\n\n- **5xx**: technical failures; candidates for availability SLI and paging.\n- **4xx**: validation, conflict, idempotency, rate-limit and readiness outcomes; usually expected.\n- **Business metrics**: only meaningful after the human booking implementation records them at transaction boundaries.\n- **No data**: absence of evidence, not evidence of absence.",
+        "mode": "markdown"
+      },
       "title": "Interpretation",
       "type": "text"
     }

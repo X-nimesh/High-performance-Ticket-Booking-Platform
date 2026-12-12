@@ -214,7 +214,10 @@
       "description": "Business metrics are registered but not recorded by AI-generated code. Empty results are expected until Nimesh implements transaction-boundary recording.",
       "gridPos": { "h": 5, "w": 24, "x": 0, "y": 21 },
       "id": 9,
-      "options": { "content": "## Ownership note\n\nThese business panels query real Prometheus metric names, but no AI-owned code increments them. Absence of data or a zero value does **not** prove correctness, zero double-bookings, or zero inventory conflicts. Only concurrency tests and the human-owned transaction implementation can establish that evidence.", "mode": "markdown" },
+      "options": {
+        "content": "## Ownership note\n\nThese business panels query real Prometheus metric names, but no AI-owned code increments them. Absence of data or a zero value does **not** prove correctness, zero double-bookings, or zero inventory conflicts. Only concurrency tests and the human-owned transaction implementation can establish that evidence.",
+        "mode": "markdown"
+      },
       "title": "Business metric interpretation",
       "type": "text"
     }

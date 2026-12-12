@@ -33,6 +33,8 @@ infra/terraform              Proposed AWS modules and production environment
 docs                         Architecture, ADRs, runbooks, SLOs, deployment
 .github/workflows            PR validation, image scan, gated deployment
 scripts                      Monitoring, load, migration guards
+PROGRESS.md                  Running progress and verification log
+HANDOFF.md                   Handoff context for the next AI agent or reviewer
 ```
 
 ## Quick start (no Docker required for the API except PostgreSQL)
@@ -50,6 +52,20 @@ pnpm dev
 - Metrics: http://localhost:3000/api/metrics (treat as internal)
 
 If PostgreSQL is not on `localhost:5432`, edit `DATABASE_URL` in `.env`.
+
+## Frontend console
+
+The React app at `http://localhost:5173` is a working console, not a mock booking flow:
+
+- Live readiness panel backed by `/api/health/ready` (30-second refresh).
+- Booking form for event ID, ticket type ID, quantity, and an idempotency key.
+- Real request/response inspector with status, latency, request ID, body, and payload.
+- Session-only attempt history.
+- Explicit rendering of the current `501`, validation errors, conflicts, rate limits, and
+  network failures. The UI never simulates a successful booking.
+- No invented events, inventory, prices, or availability.
+
+The Compose frontend image at `http://localhost:8080` serves the same build behind nginx.
 
 ## Verification
 
@@ -109,6 +125,7 @@ not measure booking throughput. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 ## Documentation
 
 - [Progress log](PROGRESS.md)
+- [AI handoff](HANDOFF.md)
 - [Architecture](docs/architecture/overview.md)
 - [SLOs](docs/SLO.md)
 - [Reliability](docs/RELIABILITY.md)
@@ -118,6 +135,7 @@ not measure booking throughput. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - [ADRs](docs/decisions/README.md)
 - [Runbooks](docs/runbooks/README.md)
 - [AI usage](docs/AI_USAGE.md)
+- [Frontend verification evidence](docs/evidence/README.md)
 - [Human implementation guide](docs/HUMAN_IMPLEMENTATION.md)
 
 ## Verification status

@@ -48,10 +48,7 @@ function finish(
  * Fastify hooks for low-cardinality HTTP metrics. Hook registration happens after the
  * Nest application is created but before it starts listening.
  */
-export function registerHttpMetricsHooks(
-  fastify: FastifyInstance,
-  metrics: MetricsService,
-): void {
+export function registerHttpMetricsHooks(fastify: FastifyInstance, metrics: MetricsService): void {
   fastify.addHook('onRequest', async (request) => {
     if (isIgnored(request)) return;
     tracked.add(request);

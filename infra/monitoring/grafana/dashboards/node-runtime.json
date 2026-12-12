@@ -222,7 +222,10 @@
       "description": "CPU and memory are per process. In multi-instance mode each API target exports its own series; aggregations here use sum/max intentionally.",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
       "id": 8,
-      "options": { "content": "## Reading runtime metrics\n\n- `process_cpu_seconds_total` is cumulative CPU time.\n- Event loop lag measures the delay between scheduled and executed timers.\n- GC panels use prom-client's default histogram sum.\n- Local load-test values are not production capacity evidence.", "mode": "markdown" },
+      "options": {
+        "content": "## Reading runtime metrics\n\n- `process_cpu_seconds_total` is cumulative CPU time.\n- Event loop lag measures the delay between scheduled and executed timers.\n- GC panels use prom-client's default histogram sum.\n- Local load-test values are not production capacity evidence.",
+        "mode": "markdown"
+      },
       "title": "Runtime metric notes",
       "type": "text"
     }

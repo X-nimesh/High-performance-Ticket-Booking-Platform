@@ -47,10 +47,7 @@ async function bootstrap(): Promise<void> {
     }),
   });
 
-  registerOverloadProtection(
-    fastify,
-    config.getOrThrow<number>('app.maxConcurrentRequests'),
-  );
+  registerOverloadProtection(fastify, config.getOrThrow<number>('app.maxConcurrentRequests'));
   registerRequestTimeout(fastify, config.getOrThrow<number>('app.requestTimeoutMs'));
 
   const origins = config.getOrThrow<string[]>('app.corsOrigins');

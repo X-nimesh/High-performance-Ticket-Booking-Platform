@@ -9,7 +9,8 @@ remains untested or human-owned. It is a factual log, not a claim of production 
 - **AI assistant:** OpenCode
 - **Model:** DeepSeek V4.1 Flash Free (`opencode/deepseek-v4.1-flash-free`)
 - **Workspace:** `/Users/nimesh/Projects/techKraft-booking-platform`
-- **Repository state:** not a git repository at the time of writing; no commit SHA exists.
+- **Repository state:** git repository on `main`; HEAD `53e101e`; the working tree has
+  uncommitted changes. See `git status` before committing.
 
 ## Ownership boundary
 
@@ -31,16 +32,16 @@ The booking endpoint intentionally returns `501`. Its markers are preserved in
 
 ## Generated artifacts
 
-| Area             | Files                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Monorepo tooling | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, ESLint/Prettier/TS configs                                 |
-| API              | `apps/api/src/**`, `apps/api/test/**`, Dockerfile, Jest configs                                                     |
-| Web              | `apps/web/src/**` (booking console, readiness panel, response inspector), Vite/TS configs, nginx config, Dockerfile |
-| Monitoring       | Prometheus config/alerts, 5 Grafana dashboards, provisioning, OTel collector config                                 |
-| Load             | `load/k6/*.js`, scripts to run and record environment                                                               |
-| Terraform        | `infra/terraform/modules/*`, production environment, README                                                         |
-| CI/CD            | `.github/workflows/pr.yml`, `container.yml`, `deploy.yml`, `scripts/migrate.sh`                                     |
-| Documentation    | architecture, ADRs, runbooks, SLO, performance, scalability, reliability, deployment, this file, human guide        |
+| Area             | Files                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Monorepo tooling | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, ESLint/Prettier/TS configs                                   |
+| API              | `apps/api/src/**`, `apps/api/test/**`, Dockerfile, Jest configs                                                       |
+| Web              | `apps/web/src/**` (booking console, readiness panel, response inspector), Vite/TS configs, nginx config, Dockerfile   |
+| Monitoring       | Prometheus config/alerts, 5 Grafana dashboards, provisioning, OTel collector config                                   |
+| Load             | `load/k6/*.js`, scripts to run and record environment                                                                 |
+| Terraform        | `infra/terraform/modules/*`, production environment, README                                                           |
+| CI/CD            | `.github/workflows/pr.yml`, `container.yml`, `deploy.yml`, `scripts/migrate.sh`                                       |
+| Documentation    | architecture, ADRs, runbooks, SLO, performance, scalability, reliability, deployment, this file, human guide, handoff |
 
 Every generated infrastructure, monitoring, workflow, and test file is AI-assisted.
 
@@ -77,25 +78,35 @@ bookings. The form sends `eventId`, `ticketTypeId`, `quantity`, and an idempoten
 the result panel shows the real status, latency, request ID, response body, and request
 payload. The current `501` is explained as the expected scaffold response.
 
-| Command                                       | Result                                                                 |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| `CI=true pnpm lint`                           | Passed for API and web after fixing a React hook lint error            |
-| `CI=true pnpm typecheck`                      | Passed for API and web                                                 |
-| `CI=true pnpm build`                          | Passed; Nest build and Vite production build completed                 |
-| `CI=true pnpm test`                           | Passed; 3 suites, 9 tests                                              |
-| `DATABASE_URL=... pnpm test:integration`      | Passed; 1 suite, 4 tests against PostgreSQL                            |
-| `curl http://localhost:5173/`                 | `200`; Vite served the updated HTML shell                              |
-| `GET /api/health/ready`                       | `200`; `{"status":"ok","checks":{"database":"up"}}`                    |
-| `POST /api/bookings`                          | `501` by design; JSON message points to the human implementation guide |
-| `docker compose --profile app build frontend` | Passed; production frontend image rebuilt                              |
-| `curl http://localhost:8080/`                 | `200`; nginx served the rebuilt HTML shell                             |
-| `curl http://localhost:8080/api/health/ready` | `200`; nginx proxy reached the backend                                 |
+| Command                                       | Result                                                                                                                        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `CI=true pnpm install --frozen-lockfile`      | Passed; lockfile valid after formatting                                                                                       |
+| `CI=true pnpm format:check`                   | Passed; repository-wide Prettier check                                                                                        |
+| `CI=true pnpm lint`                           | Passed for API and web after fixing a React hook lint error                                                                   |
+| `CI=true pnpm typecheck`                      | Passed for API and web                                                                                                        |
+| `CI=true pnpm build`                          | Passed; Nest build and Vite production build completed                                                                        |
+| `CI=true pnpm test`                           | Passed; 3 suites, 9 tests                                                                                                     |
+| `DATABASE_URL=... pnpm test:integration`      | Passed; 1 suite, 4 tests against PostgreSQL                                                                                   |
+| `curl http://localhost:5173/`                 | `200`; Vite served the updated HTML shell                                                                                     |
+| `GET /api/health/ready`                       | `200`; `{"status":"ok","checks":{"database":"up"}}`                                                                           |
+| `POST /api/bookings`                          | `501` by design; JSON message points to the human implementation guide                                                        |
+| `docker compose --profile app build frontend` | Passed; production frontend image rebuilt                                                                                     |
+| `curl http://localhost:8080/`                 | `200`; nginx served the rebuilt HTML shell                                                                                    |
+| `curl http://localhost:8080/api/health/ready` | `200`; nginx proxy reached the backend                                                                                        |
+| Headless Brave (Chromium) interaction         | Filled the form and submitted; API returned `501`; UI showed "Booking engine reserved", "Request result", and history `1 / 6` |
 
-The frontend was served through Vite and rebuilt into the Compose frontend image. The API
-was the running Docker Compose backend. The desktop browser tool reported no connected
-browser during this session, so no screenshot, visual review, E2E test, or automated
-accessibility audit was completed. A successful `2xx` booking state was not exercised
-because no booking implementation exists.
+The frontend was served through Vite, rebuilt into the Compose frontend image, and loaded
+in a headless Brave/Chromium session. Screenshots of the initial state and the `501` result
+were captured, inspected, and committed in [evidence](evidence/README.md). The form submission went through nginx to the running API. No
+automated E2E framework, cross-browser run, or automated accessibility audit was used. A
+successful `2xx` booking state was not exercised because no booking implementation exists.
+
+### Handoff record (2026-12-11)
+
+`HANDOFF.md` was added for the next AI agent or reviewer. It records the actual repository
+and runtime state, completed work, human-owned booking work, unverified gaps, verification
+commands, file map, guardrails, and the decisions Nimesh must make. The file was formatted
+with Prettier and checked with `prettier --check`.
 
 ### Runtime smoke tests (full Compose stack)
 
@@ -167,8 +178,8 @@ No `terraform plan` or `terraform apply` was run. No AWS resources were created.
 - No container vulnerability scan run locally (the workflow defines Trivy).
 - No browser-based visual inspection of Grafana; provisioning and query evaluation were
   verified through APIs.
-- No browser-based visual inspection of the booking console, and no frontend E2E,
-  interaction, cross-browser, or automated accessibility testing.
+- No automated frontend E2E, cross-browser, or automated accessibility testing. The
+  booking console was inspected and exercised once in headless Brave/Chromium.
 - No Terraform plan means resource-level validity beyond provider schema is unproven.
 
 ## Honesty rules applied
@@ -195,6 +206,7 @@ No `terraform plan` or `terraform apply` was run. No AWS resources were created.
 ## References
 
 - [Progress log](../PROGRESS.md)
+- [Frontend verification evidence](evidence/README.md)
 - [Human implementation guide](HUMAN_IMPLEMENTATION.md)
 - [SLO](SLO.md)
 - [Deployment](DEPLOYMENT.md)

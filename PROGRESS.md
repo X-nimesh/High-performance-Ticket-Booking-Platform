@@ -5,7 +5,8 @@ what remains human-owned. It is intentionally factual: a checked box means the c
 inspection happened, not that the production system is ready.
 
 - **Last updated:** 2026-12-11
-- **Repository state:** not a git repository; no commit SHA exists.
+- **Repository state:** git repository on `main`; HEAD `53e101e`; the working tree has
+  uncommitted changes. See `git status` before handing off or committing.
 - **Current milestone:** complete the frontend console without inventing booking behaviour.
 
 ## Current snapshot
@@ -62,39 +63,45 @@ inspection happened, not that the production system is ready.
   reduced-motion handling, and responsive layouts.
 - No event catalogue, inventory, prices, availability, or booking success data was
   invented.
+- Created [HANDOFF.md](HANDOFF.md) for the next AI agent with current state, gaps,
+  guardrails, and questions that require Nimesh's decisions.
 
 ## Verification record
 
 ### Frontend and monorepo checks (2026-12-11)
 
-| Command                                       | Result                                                                 |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| `CI=true pnpm lint`                           | Passed for API and web after fixing a React hook lint error            |
-| `CI=true pnpm typecheck`                      | Passed for API and web                                                 |
-| `CI=true pnpm build`                          | Passed; Nest build and Vite production build completed                 |
-| `CI=true pnpm test`                           | Passed; 3 suites, 9 tests                                              |
-| `DATABASE_URL=... pnpm test:integration`      | Passed; 1 suite, 4 tests against PostgreSQL                            |
-| `curl http://localhost:5173/`                 | `200`; Vite served the updated HTML shell                              |
-| `GET /api/health/ready`                       | `200`; `{"status":"ok","checks":{"database":"up"}}`                    |
-| `POST /api/bookings`                          | `501` by design; JSON message points to the human implementation guide |
-| `docker compose --profile app build frontend` | Passed; production frontend image rebuilt                              |
-| `curl http://localhost:8080/`                 | `200`; nginx served the rebuilt HTML shell                             |
-| `curl http://localhost:8080/api/health/ready` | `200`; nginx proxy reached the backend                                 |
+| Command                                       | Result                                                                                                                        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `CI=true pnpm install --frozen-lockfile`      | Passed; lockfile valid after formatting                                                                                       |
+| `CI=true pnpm format:check`                   | Passed; repository-wide Prettier check                                                                                        |
+| `CI=true pnpm lint`                           | Passed for API and web after fixing a React hook lint error                                                                   |
+| `CI=true pnpm typecheck`                      | Passed for API and web                                                                                                        |
+| `CI=true pnpm build`                          | Passed; Nest build and Vite production build completed                                                                        |
+| `CI=true pnpm test`                           | Passed; 3 suites, 9 tests                                                                                                     |
+| `DATABASE_URL=... pnpm test:integration`      | Passed; 1 suite, 4 tests against PostgreSQL                                                                                   |
+| `curl http://localhost:5173/`                 | `200`; Vite served the updated HTML shell                                                                                     |
+| `GET /api/health/ready`                       | `200`; `{"status":"ok","checks":{"database":"up"}}`                                                                           |
+| `POST /api/bookings`                          | `501` by design; JSON message points to the human implementation guide                                                        |
+| `docker compose --profile app build frontend` | Passed; production frontend image rebuilt                                                                                     |
+| `curl http://localhost:8080/`                 | `200`; nginx served the rebuilt HTML shell                                                                                    |
+| `curl http://localhost:8080/api/health/ready` | `200`; nginx proxy reached the backend                                                                                        |
+| Headless Brave (Chromium) interaction         | Filled the form and submitted; API returned `501`; UI showed "Booking engine reserved", "Request result", and history `1 / 6` |
 
-The frontend was served locally through Vite and rebuilt into the Compose frontend image.
-The API was the running Docker Compose backend. These checks confirm that the UI shell
-compiles, the container serves it, and the endpoints respond; they do not confirm booking
-behaviour.
+The frontend was served locally through Vite, rebuilt into the Compose frontend image, and
+loaded in a headless Brave/Chromium session. Screenshots of the initial state and the
+`501` result were captured, inspected, and committed in
+[docs/evidence](docs/evidence/README.md). The form submission went through nginx to the
+running API. These checks confirm that the UI shell compiles, renders, and displays the
+real HTTP outcome; they do not confirm booking behaviour.
 
 ### Not yet verified for the frontend
 
-- No browser-based screenshot or visual review was completed in this session because the
-  desktop browser tool reported no connected browser.
-- No frontend E2E test, automated accessibility audit, or cross-browser test was run.
+- No automated frontend E2E framework, cross-browser run, or automated accessibility audit
+  was run. The visual check used a single headless Chromium session.
 - No interaction test was run against a successful `2xx` booking response, because no
   booking implementation exists.
-- No browser-based interaction test was run for validation errors, rate limiting, or the
-  response-history selection.
+- Validation-error, rate-limit, network-failure, and history-selection interactions were
+  not exercised beyond the successful submit path.
 
 ### Previously verified (2026-12-10)
 
@@ -138,6 +145,7 @@ behaviour.
 ## Related records
 
 - [README](README.md)
+- [AI handoff](HANDOFF.md)
 - [AI usage and verification](docs/AI_USAGE.md)
 - [Human implementation guide](docs/HUMAN_IMPLEMENTATION.md)
 - [SLO](docs/SLO.md)
