@@ -7,10 +7,6 @@ flowchart LR
   Browser[React frontend] -->|HTTPS| Edge[CloudFront / nginx]
   Edge --> API[API instances]
   API -->|SQL| PG[(PostgreSQL)]
-  API -->|/api/metrics| Prom[Prometheus]
-  API -->|OTLP traces| Collector[OpenTelemetry Collector]
-  Prom --> Graf[Grafana]
-  Collector -. local debug exporter .-> Logs[Collector logs]
   GHA[GitHub Actions] -->|OIDC| AWS[AWS account]
   AWS --> ECR[ECR]
   AWS --> ECS[ECS Fargate]
@@ -20,87 +16,76 @@ flowchart LR
 
 ## Runtime boundaries
 
-- **AI-owned:** HTTP transport, validation, readiness/liveness, metrics registry and
-  instrumentation, database pool wrapper, timeouts/overload/rate-limit hooks, logging,
-  tracing bootstrap, Docker/Compose, monitoring configuration, Terraform, CI workflows.
-- **Human-owned (Nimesh):** booking schema, transaction boundary, inventory mutation,
-  concurrency control, isolation level, idempotency semantics, retries inside the
-  transaction, payment behaviour, consistency checks, business metric recording,
-  correctness and concurrency tests, production decisions.
+- **AI-owned:** HTTP transport, DTO validation, browser-session endpoint, readiness and
+  liveness, database connection wrapper, React console, Docker/Compose, Terraform, CI
+  workflows.
+- **Human-owned (Nimesh):** booking schema decisions, transaction boundary, inventory
+  mutation, concurrency control, isolation level, idempotency semantics, retries inside the
+  transaction, payment behaviour, correctness tests, and production decisions.
 
-The API deliberately exposes `POST /api/bookings` as a compiling contract that throws
-`NotImplementedException`. This prevents an AI-generated implementation from creating
-false evidence of correctness.
+The API exposes `POST /api/bookings` as a compiling contract that throws
+`NotImplementedException`. The UI shows the real `501`; it does not fake success.
 
 ## API source layout
-
-Nest feature modules live under `apps/api/src/modules`; cross-cutting infrastructure stays
-at the `src` root.
 
 ```text
 apps/api/src/
 ├── modules/
-│   ├── bookings/       Booking transport shell and reserved human-owned boundary
+│   ├── bookings/       Booking transport shell and reserved transaction
+│   ├── users/          Browser-session user upsert
 │   └── health/         Liveness and database-backed readiness
 ├── config/             Environment configuration
-├── database/           DataSource, pool wrapper, migrations, shared entities
-├── observability/      Logging, metrics, tracing, business metric interfaces
-├── reliability/        Timeout, backpressure, rate-limit hooks
+├── database/           DataSource, wrapper, migrations, shared base entity
 ├── app.module.ts
 ├── configure-application.ts
 └── main.ts
 ```
 
-New domains such as `users` belong under `modules/` after their schema and contract are
-defined. Shared infrastructure must not be placed inside a feature module.
+The API prints one console line per request:
+
+```text
+POST /api/users/session 200 18ms
+```
+
+There is no metrics registry, tracing pipeline, structured-log stack, rate limiter, or
+backpressure layer.
 
 ## Request path
 
 1. Fastify receives the request.
-2. Rate limit hook (excluding health/metrics).
-3. Overload admission check (provisional concurrency cap).
-4. Request response deadline (provisional).
-5. HTTP metrics hooks record active requests and duration.
-6. Nest route and validation run.
-7. Handlers access PostgreSQL through the TypeORM `DataSource` exposed by
-   `DatabaseService` (query duration always recorded; pool state polled every few seconds).
-8. Pino emits structured request logs.
-9. If enabled, OpenTelemetry instruments HTTP, Fastify, TypeORM's `pg` driver, and exports
-   OTLP/HTTP.
+2. Nest runs the route and DTO validation.
+3. The users endpoint upserts a browser-session user by `sessionId`.
+4. The booking route validates the transport contract and reaches the reserved service,
+   which returns `501`.
+5. The Fastify `onResponse` hook prints method, path, status, and duration to the console.
 
 ## Frontend console
 
-`apps/web` is a static React/Vite client. It calls `/api/health/ready`, captures a
-browser-session customer name and email in `sessionStorage`, submits the booking DTO with
-that customer object to `/api/bookings`, and renders the real HTTP status, latency,
-request ID, response body, and request payload. It keeps a session-only request history
-and shows the current `501` as an expected scaffold state. The customer object is
-transport data, not authentication. It does not invent events, inventory, prices,
-availability, or successful bookings, and it does not implement business states that the
-human-owned contract has not defined.
+`apps/web` is a static React/Vite client. It calls `/api/health/ready`, saves customer name,
+email, and a generated session ID in `localStorage`, upserts that identity through
+`POST /api/users/session`, and includes the customer object in booking requests. It renders
+the real HTTP status, latency, request ID, response body, and request payload.
+
+The local values are convenience state, not authentication. The UI does not invent events,
+inventory, prices, availability, or successful bookings.
 
 ## Local topology
 
 - PostgreSQL container (profile `app`)
 - API container (profile `app`)
-- Optional second API container for shared-database benchmarks (profile `multi`)
 - Frontend container (profile `app`)
-- Prometheus, Grafana, and OTel Collector (profile `monitoring`)
 
-Normal development can run only PostgreSQL in Docker and the API/frontend with
-`pnpm dev`.
+Normal development can run only PostgreSQL in Docker and the API/frontend with `pnpm dev`.
 
 ## Proposed AWS topology
 
-See [aws-proposed.md](aws-proposed.md). The Terraform is a proposal only: it has not
-been planned against an account or deployed. Availability is not guaranteed by the
-architecture document.
+See [aws-proposed.md](aws-proposed.md). The Terraform is a proposal only: it has not been
+planned against an account or deployed. Availability is not guaranteed by the architecture
+document.
 
 ## Assumptions and non-goals
 
 - No microservices, Kafka, Kubernetes, Redis, WebSockets, or external payment provider.
-- No durable trace store is provisioned locally or in AWS.
-- No caching layer is implemented.
-- Multi-region and disaster recovery are not implemented.
-- Metrics endpoint is internal-only: the ALB blocks `/api/metrics*`; Prometheus must
-  reach it inside the VPC.
+- No monitoring, tracing, metrics, or SLO stack.
+- No caching layer.
+- No multi-region or disaster recovery implementation.

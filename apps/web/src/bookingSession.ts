@@ -1,11 +1,11 @@
 import { newId, type BookingCustomer } from './api';
 
-const CUSTOMER_KEY = 'techkraft.booking.customer.v1';
-const SESSION_KEY = 'techkraft.booking.session.v1';
+const CUSTOMER_KEY = 'techkraft.booking.customer.v2';
+const SESSION_KEY = 'techkraft.booking.session.v2';
 
 function storage(): Storage | null {
   try {
-    return window.sessionStorage;
+    return window.localStorage;
   } catch {
     return null;
   }
@@ -23,7 +23,7 @@ function write(key: string, value: string): void {
   try {
     storage()?.setItem(key, value);
   } catch {
-    // sessionStorage can be unavailable in hardened/private browser modes.
+    // localStorage can be unavailable in hardened/private browser modes.
   }
 }
 
@@ -36,10 +36,10 @@ function remove(key: string): void {
 }
 
 /**
- * Returns a browser-session identifier and keeps it stable across reloads in the same tab.
+ * Returns a browser-local identifier and keeps it stable across reloads and tabs.
  *
- * This is a correlation hint for the future users module, not authentication. The server
- * must treat every value from the browser as untrusted.
+ * This is a correlation hint for the users session endpoint, not authentication. The
+ * server must treat every value from the browser as untrusted.
  */
 export function getBookingSessionId(): string {
   const existing = read(SESSION_KEY);

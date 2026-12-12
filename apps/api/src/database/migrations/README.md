@@ -1,9 +1,13 @@
 # TypeORM migrations
 
-This directory is intentionally empty of domain migrations.
+The initial table migration is present and applied locally:
 
-TypeORM is configured as the migration runner, but the inventory and booking schema is
-owned by Nimesh. Add the first migration only after the booking domain design is approved.
+```text
+1797083329999-create-table.ts
+```
+
+The schema itself is owned by Nimesh. Generate future migrations from reviewed entity
+changes and keep them expand-compatible until a human approves a contract phase.
 
 ## Commands
 
@@ -23,7 +27,7 @@ ALLOW_DB_MIGRATIONS=true MIGRATION_KIND=expand \
   pnpm migrate
 ```
 
-`scripts/migrate.sh` still fails closed unless the explicit environment variables are set.
-Do not add contract or destructive DDL without a human-approved plan. See
+`scripts/migrate.sh` fails closed unless the explicit environment variables are set. Do not
+add contract or destructive DDL without a human-approved plan. See
 [docs/HUMAN_IMPLEMENTATION.md](../../../../../docs/HUMAN_IMPLEMENTATION.md) and
 [ADR 0011](../../../../../docs/decisions/0011-database-migrations.md).

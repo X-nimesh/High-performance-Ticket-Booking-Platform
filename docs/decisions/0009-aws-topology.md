@@ -39,12 +39,10 @@ claim a specific availability guarantee.
 
 ## Position of the AI-generated scaffold
 
-Terraform modules exist for networking, ECR, RDS, IAM, ECS, frontend, and observability.
-The production environment composes them with variables and reserved markers. Key
-properties:
+Terraform modules exist for networking, ECR, RDS, IAM, ECS, and frontend. The production
+environment composes them with variables and reserved markers. Key properties:
 
 - VPC across two AZs; public subnets for the ALB/NAT, private subnets for ECS/RDS.
-- ALB blocks `/api/metrics*` with a fixed 403 response.
 - ECS Fargate service uses private subnets, a rolling deployment, a circuit breaker with
   rollback, readiness health checks, and target-tracking autoscaling.
 - RDS is private, encrypted, Multi-AZ-capable, and uses a Secrets Manager-managed master
@@ -52,7 +50,7 @@ properties:
 - Frontend bucket is private; CloudFront uses OAC.
 - IAM includes a GitHub OIDC deploy role, an ECS execution role with secret access, and an
   intentionally empty application task role.
-- CloudWatch alarms publish to an SNS topic with no subscription by default.
+- CloudWatch log groups receive container logs.
 
 `terraform fmt`, `init -backend=false`, and `validate` were run locally. **No plan or
 apply was run and no AWS resources exist.**

@@ -7,10 +7,10 @@
 
 ## Context
 
-The assignment requires a backend, a frontend, shared tooling, load tests, monitoring
-configuration, and Terraform in one deliverable. The repository started empty, so the
-shape chosen here affects install time, CI caching, dependency isolation, and how easily
-the booking owner can work without touching infrastructure.
+The assignment requires a backend, a frontend, shared tooling, and Terraform in one
+deliverable. The repository started empty, so the shape chosen here affects install time,
+CI caching, dependency isolation, and how easily the booking owner can work without
+touching infrastructure.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ the booking owner can work without touching infrastructure.
 - Clear separation between `apps/api`, `apps/web`, and non-application assets.
 - No hidden dependency sharing between frontend and backend.
 - Commands usable on macOS and Linux CI without globally installed project tooling.
-- Infrastructure and monitoring remain optional for normal development.
+- Infrastructure remains optional for normal development.
 - Assignment-mandated stack: pnpm workspaces.
 
 ## Alternatives considered
@@ -40,9 +40,8 @@ The repository is a pnpm workspace:
 ```text
 apps/api       NestJS API
 apps/web       React/Vite frontend
-load/k6        Grafana k6 workloads
-infra          monitoring and Terraform (not workspace packages)
-docs           architecture, ADRs, runbooks, SLOs
+infra          Terraform (not a workspace package)
+docs           architecture, ADRs, deployment, human guide
 scripts        operational shell scripts
 ```
 

@@ -18,6 +18,12 @@ export type BookingCustomer = {
   sessionId: string;
 };
 
+export type UserSession = BookingCustomer & {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type BookingPayload = {
   eventId: string;
   ticketTypeId: string;
@@ -62,8 +68,8 @@ export function messageFromBody(body: unknown): string | null {
 /**
  * Browser-side request helper.
  *
- * The UI deliberately reports the real HTTP outcome. It does not convert a 501 or a
- * network failure into a fake success, because the booking transaction is human-owned.
+ * The UI deliberately reports the real HTTP outcome. It does not convert a failure into
+ * a fake success, and the booking transaction remains human-owned.
  */
 export async function requestJson(
   path: string,
@@ -127,6 +133,22 @@ export async function requestJson(
 
 export function checkReadiness(): Promise<ApiResult> {
   return requestJson('/api/health/ready', {}, 5_000);
+}
+
+/**
+ * Persist the browser-session customer on the server. The endpoint upserts by sessionId;
+ * it is not an authentication or login endpoint.
+ */
+export function upsertUserSession(customer: BookingCustomer): Promise<ApiResult> {
+  return requestJson(
+    '/api/users/session',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(customer),
+    },
+    10_000,
+  );
 }
 
 export function newId(prefix: string): string {

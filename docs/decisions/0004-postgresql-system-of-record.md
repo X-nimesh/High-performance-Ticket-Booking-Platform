@@ -17,10 +17,9 @@ hidden behind a repository abstraction.
 - Assignment-mandated PostgreSQL.
 - Strong transactional guarantees and constraint enforcement.
 - Multi-instance API support against one primary database.
-- Statement and lock timeouts configurable per connection.
-- Observable pool state and query latency.
+- Configurable connection pool limit.
 - Private network placement in AWS with Multi-AZ capability.
-- No AI-authored inventory or booking schema.
+- Inventory and booking schema owned by Nimesh.
 
 ## Alternatives considered
 
@@ -37,13 +36,14 @@ hidden behind a repository abstraction.
 
 ## Position of the AI-generated scaffold
 
-- `DatabaseService` wraps the initialized TypeORM `DataSource`, exports it for the human
-  transaction boundary, and records query duration plus pool gauges.
-- Connection options set `statement_timeout` and `lock_timeout` from configuration.
+- `DatabaseService` wraps the initialized TypeORM `DataSource`, exposes a small query
+  helper, and provides the readiness check.
+- Connection options set the pool limit and driver connection/idle timeouts.
 - `/api/health/ready` runs `SELECT 1` through the same DataSource.
 - TypeORM runtime schema synchronisation is disabled; migrations are explicit.
-- **No inventory table, booking table, index, constraint, trigger, or transaction is
-  declared by AI.** The booking service throws `NotImplementedException`.
+- The users, events, ticket types, and bookings entities and initial migration are
+  user-owned `//no-ai` files. The booking transaction still throws
+  `NotImplementedException`.
 - Terraform provisions a private RDS PostgreSQL instance with a Secrets Manager-managed
   master password and a private security group. It has not been applied.
 
@@ -59,15 +59,14 @@ database extensions or managed features that are approved.
 
 ## Consequences
 
-- The API can start and report readiness before any domain schema exists.
-- The human implementation can build a transaction boundary without fighting an
-  AI-invented repository layer.
-- Pool sizing and database capacity remain unresolved; see [ADR 0010](0010-scaling-and-capacity.md).
-- Until the schema exists, booking correctness is unverified.
+- The API can start and report readiness against the local database.
+- The human implementation can build a transaction boundary in the reserved service.
+- Pool sizing and database capacity remain unresolved and reserved for Nimesh.
+- The schema exists, but booking correctness is still unverified because the transaction
+  and concurrency control are unimplemented.
 
 ## References
 
 - `apps/api/src/database/database.module.ts`
 - `infra/terraform/modules/rds`
 - [Human implementation guide](../HUMAN_IMPLEMENTATION.md)
-- [Reliability](../RELIABILITY.md)

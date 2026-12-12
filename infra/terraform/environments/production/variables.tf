@@ -213,24 +213,6 @@ variable "log_retention_days" {
   default     = 30
 }
 
-variable "otel_enabled" {
-  description = "Enable OTLP trace export. Requires a reachable collector/backend not provisioned here."
-  type        = bool
-  default     = false
-}
-
-variable "otel_collector_endpoint" {
-  description = "OTLP HTTP endpoint used when otel_enabled is true. Not provisioned by this scaffold."
-  type        = string
-  default     = ""
-}
-
-variable "rds_connection_threshold" {
-  description = "Provisional CloudWatch RDS connection alarm threshold."
-  type        = number
-  default     = 80
-}
-
 variable "enable_execute_command" {
   description = "Enable ECS Exec for debugging."
   type        = bool

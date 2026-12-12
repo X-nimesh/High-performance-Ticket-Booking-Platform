@@ -45,7 +45,3 @@ output "log_group_name" {
 output "github_deploy_role_arn" {
   value = module.iam.github_deploy_role_arn
 }
-
-output "alarm_topic_arn" {
-  value = module.observability.alarm_topic_arn
-}

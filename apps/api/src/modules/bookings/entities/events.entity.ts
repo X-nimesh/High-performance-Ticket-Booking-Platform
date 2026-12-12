@@ -1,7 +1,9 @@
 //no-ai
-import { BaseDateTimeEntity } from "src/database/entities/base.model";
+import { BaseDateTimeEntity } from "../../../database/entities/base.entity";
+
+
 import {  Column,  Entity,  OneToMany,  PrimaryGeneratedColumn } from "typeorm";
-import { TicketTypeEntity } from "./ticketTypes.model";
+import { TicketTypeEntity } from "./ticketTypes.entity";
 
 @Entity('events')
 export class EventEntity extends BaseDateTimeEntity {

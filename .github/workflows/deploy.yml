@@ -211,7 +211,7 @@ jobs:
             sleep 15
           done
           echo "Deployment health verification failed. Automatic rollback is configured" >&2
-          echo "by the ECS deployment circuit breaker; see docs/runbooks/failed-deployment.md." >&2
+          echo "by the ECS deployment circuit breaker; see docs/DEPLOYMENT.md." >&2
           exit 1
 
   deploy-frontend:

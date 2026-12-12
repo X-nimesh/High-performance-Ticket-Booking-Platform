@@ -4,16 +4,12 @@ import type { DataSourceOptions } from 'typeorm';
 /**
  * Database settings shared by the Nest runtime and the TypeORM CLI.
  *
- * These are connection mechanics only. No inventory or booking entity is declared by
- * AI-owned code; the booking schema remains human-owned.
+ * These are connection mechanics only. The booking schema and transaction policy remain
+ * human-owned.
  */
 export interface DatabaseSettings {
   readonly url: string;
   readonly poolMax: number;
-  readonly connectionTimeoutMs: number;
-  readonly idleTimeoutMs: number;
-  readonly statementTimeoutMs: number;
-  readonly lockTimeoutMs: number;
 }
 
 export function buildDataSourceOptions(settings: DatabaseSettings): DataSourceOptions {
@@ -24,19 +20,15 @@ export function buildDataSourceOptions(settings: DatabaseSettings): DataSourceOp
     migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
     migrationsTableName: 'typeorm_migrations',
     // Never let runtime schema synchronisation make domain changes. Migrations are
-    // explicit, reviewed, and run by the guarded migration script.
+    // explicit and run by the guarded migration script.
     synchronize: false,
     migrationsRun: false,
     logging: false,
     extra: {
       max: settings.poolMax,
-      connectionTimeoutMillis: settings.connectionTimeoutMs,
-      idleTimeoutMillis: settings.idleTimeoutMs,
+      connectionTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
       application_name: 'techkraft-booking-api',
-      options: [
-        `-c statement_timeout=${settings.statementTimeoutMs}`,
-        `-c lock_timeout=${settings.lockTimeoutMs}`,
-      ].join(' '),
       allowExitOnIdle: false,
     },
   };

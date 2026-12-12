@@ -7,10 +7,11 @@
 
 ## Context
 
-The booking schema does not exist yet. Rolling ECS deployments create a window where old
-and new application versions may run against the same database, so schema changes must be
-compatible with both versions or be sequenced explicitly. Nimesh selected TypeORM as the
-migration runner; the schema and compatibility policy remain human-owned.
+The initial domain schema exists, but the booking transaction and compatibility policy do
+not. Rolling ECS deployments create a window where old and new application versions may
+run against the same database, so schema changes must be compatible with both versions or
+be sequenced explicitly. Nimesh selected TypeORM as the migration runner; the schema and
+compatibility policy remain human-owned.
 
 ## Requirements
 
@@ -40,12 +41,13 @@ migration runner; the schema and compatibility policy remain human-owned.
 
 - A TypeORM `DataSource` is configured for the Nest runtime and the TypeORM CLI.
 - Runtime `synchronize` and `migrationsRun` are both disabled. Migrations are explicit.
-- No inventory or booking entity or migration is declared.
+- The users, events, ticket types, and bookings entities and the initial migration are
+  user-owned `//no-ai` files.
 - `scripts/migrate.sh` requires `ALLOW_DB_MIGRATIONS=true`, requires
   `MIGRATION_KIND=expand`, requires `DATABASE_URL`, and then invokes the TypeORM runner.
   It contains a `#nimesh_here` marker for the remaining compatibility/approval policy.
-- `migration:show` and the guarded runner were validated locally. They created only the
-  `typeorm_migrations` bookkeeping table; no domain schema exists.
+- `migration:show` and the guarded runner were validated locally. The initial migration
+  created the domain tables and the `typeorm_migrations` bookkeeping table.
 - The deployment workflow runs migrations only when manually requested, resolves
   credentials from Secrets Manager, and never runs contract/destructive migrations.
 - The ECS circuit breaker can roll back application code, but it cannot undo a schema
@@ -65,10 +67,9 @@ which changes are forbidden during a rolling deployment.
 
 ## Consequences
 
-- Deployments with `run_migrations=true` now invoke a real TypeORM runner, but there are
-  no domain migrations to apply.
+- Deployments with `run_migrations=true` invoke a real TypeORM runner.
 - A failed migration does not automatically roll back the database.
-- The first schema migration must be reviewed against the booking transaction design.
+- Future schema migrations must be reviewed against the booking transaction design.
 - Migration history exists locally; drift detection and production migration execution
   remain unverified.
 

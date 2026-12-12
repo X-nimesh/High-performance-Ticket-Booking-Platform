@@ -22,9 +22,8 @@ modules/networking   VPC, subnets, NAT, security groups
 modules/ecr          Immutable image repository, scan on push
 modules/rds          Private Multi-AZ-capable PostgreSQL, Secrets Manager password
 modules/iam          GitHub OIDC deploy role, ECS execution role, app task role
-modules/ecs          ALB, Fargate service, logs, autoscaling, metrics blocking
+modules/ecs          ALB, Fargate service, logs, autoscaling
 modules/frontend     Private S3, CloudFront OAC
-modules/observability CloudWatch alarms, SNS topic
 environments/production Root composition and variables
 ```
 
@@ -63,6 +62,5 @@ locking (or an approved alternative) before shared use. Never commit state or
 - No WAF, Shield Advanced, VPC endpoints, or egress firewall.
 - A single NAT gateway is the default cost trade-off; it is not AZ-resilient.
 - RDS is Multi-AZ capable but sizing and recovery objectives are unresolved.
-- No Prometheus/Grafana deployment in AWS; only CloudWatch alarms.
-- No durable trace backend or Alertmanager.
-- No canary/blue-green deployment, migration tool, or failover automation.
+- No Prometheus/Grafana/OpenTelemetry stack.
+- No canary/blue-green deployment or failover automation.

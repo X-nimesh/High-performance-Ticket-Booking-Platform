@@ -4,19 +4,20 @@
 
 Build and maintain a production-oriented ticket booking assignment scaffold for a
 Senior Software Engineer role at TechKraft. The scaffold must demonstrate sound
-engineering judgement around transactional correctness, observability, reliability,
-CI/CD, and proposed AWS infrastructure without taking ownership of business decisions
-that belong to Nimesh.
+engineering judgement around transactional correctness, CI/CD, and proposed AWS
+infrastructure without taking ownership of business decisions that belong to Nimesh.
+
+The runtime is intentionally simple. Do not reintroduce monitoring, tracing, metrics,
+rate limiting, or backpressure infrastructure unless Nimesh explicitly asks for it.
 
 ## Mandatory stack
 
 - NestJS with the Fastify adapter
 - React (Vite + TypeScript)
 - PostgreSQL
+- TypeORM migrations
 - pnpm workspaces
-- Grafana k6
 - Docker Compose for local development
-- Prometheus, Grafana, and OpenTelemetry for observability
 - Terraform for proposed AWS infrastructure
 
 Do not introduce microservices, Kafka, Kubernetes, Redis, WebSockets, or external
@@ -32,9 +33,8 @@ must not implement:
 - Payment behaviour.
 - Locking, retry, caching, or isolation policies inside the booking engine.
 - Performance optimisations or production capacity/sizing decisions.
-- Final architectural decisions, SLO targets beyond the assignment-defined targets,
-  migration compatibility strategy, canary strategy, approval policy, or rollback
-  policy.
+- Final architectural decisions, migration compatibility strategy, canary strategy,
+  approval policy, or rollback policy.
 - Fabricated benchmark results, deployments, human reviews, or architectural decisions.
 
 Use the exact markers:
@@ -56,94 +56,70 @@ For Terraform:
 Preserve every marker during edits. Never move reservation markers into AI-owned code
 or claim that a reserved decision has been made.
 
+Do not edit user-owned `//no-ai` entity/schema files without explicit permission. If a
+verification failure comes from one of those files, report it instead of changing it.
+
 ## Scope priority
 
 1. Correct ticket booking application.
 2. Double-booking prevention and transactional correctness.
 3. Automated integration and concurrency testing.
-4. Real HTTP performance benchmarking.
-5. Observability.
-6. CI and Docker.
-7. AWS and Terraform scaffolding.
-8. Additional production architecture documentation.
+4. CI and Docker.
+5. AWS and Terraform scaffolding.
+6. Additional production architecture documentation.
 
 Do not sacrifice correctness or assignment completion for optional infrastructure.
 Infrastructure must remain optional for normal local development.
 
-## Required extension (current assignment)
-
-### Monorepo
-
-Maintain the following structure:
+## Repository structure
 
 ```text
+apps/
+├── api/                 NestJS API, TypeORM data source, migrations, tests
+└── web/                 React/Vite booking console
 infra/
-├── terraform/
-│   ├── modules/
-│   │   ├── networking/
-│   │   ├── ecs/
-│   │   ├── ecr/
-│   │   ├── rds/
-│   │   ├── frontend/
-│   │   ├── iam/
-│   │   └── observability/
-│   └── environments/
-│       └── production/
-└── monitoring/
-    ├── prometheus/
-    │   ├── prometheus.yml
-    │   └── alerts.yml
-    ├── grafana/
-    │   ├── dashboards/
-    │   └── provisioning/
-    └── otel/
-        └── collector-config.yml
-
+└── terraform/
+    ├── modules/
+    │   ├── networking/
+    │   ├── ecs/
+    │   ├── ecr/
+    │   ├── rds/
+    │   ├── frontend/
+    │   └── iam/
+    └── environments/
+        └── production/
 docs/
 ├── architecture/
 ├── decisions/
-├── runbooks/
-├── PERFORMANCE.md
-├── SCALABILITY.md
-├── RELIABILITY.md
-├── SLO.md
-├── DEPLOYMENT.md
 ├── AI_USAGE.md
-└── HUMAN_IMPLEMENTATION.md
+├── HUMAN_IMPLEMENTATION.md
+└── DEPLOYMENT.md
+scripts/
+└── migrate.sh
 ```
 
-### Observability requirements
+## Observability
 
-- Pino structured logging.
-- Prometheus metrics at a Prometheus-compatible endpoint reachable only within the
-  monitoring network.
-- Grafana provisioning with real PromQL (no fabricated data).
-- OpenTelemetry tracing.
-- Instrument HTTP request counts, duration histograms, response status codes, active
-  requests, process CPU/memory, event loop lag, GC, PostgreSQL pool state, and database
-  query duration where practical.
-- Avoid high-cardinality labels: no user IDs, booking IDs, raw URLs, or idempotency
-  keys.
-- Expose business metric interfaces for successful bookings, failed bookings, inventory
-  conflicts, payment failures, idempotency hits, transaction retries, and inventory
-  consistency violations. Do not record business metrics from AI-owned code; leave the
-  recording at transaction boundaries to Nimesh.
+- The only runtime observability is one `console.log` per request containing method,
+  path, status, and duration.
+- Do not log request bodies, customer name/email, session IDs, authorization headers,
+  cookies, idempotency keys, or payment-like fields.
+- Do not add Pino, Prometheus, Grafana, OpenTelemetry, metrics endpoints, dashboards, or
+  tracing.
+- Do not add rate limiting, overload protection, request deadlines, retry middleware, or
+  custom graceful-shutdown orchestration.
+- Liveness/readiness checks and the PostgreSQL connection pool remain part of the app.
 
-### Local monitoring
+## Browser session
 
-Docker Compose profiles for PostgreSQL, backend, frontend, Prometheus, Grafana, and the
-OpenTelemetry Collector. Root commands:
+- The frontend stores name, email, and a generated session ID in `localStorage`.
+- `POST /api/users/session` upserts a user by `sessionId` into the PostgreSQL `users`
+  table.
+- This is not authentication. Treat every browser value as untrusted input.
+- The booking payload still carries the customer object. Nimesh owns the decision to use
+  the persisted user ID or the snapshot inside the transaction.
 
-```bash
-pnpm monitoring:up
-pnpm monitoring:down
-pnpm load:dashboard
-```
-
-The normal development workflow must not require the observability stack. Document all
-service URLs and configuration.
-
-### AWS infrastructure
+## AWS infrastructure
 
 Provide a minimal, proposed Terraform implementation. Create it; never apply it and
 never create paid resources. Include VPC across multiple AZs, public ALB, private ECS
@@ -157,10 +133,11 @@ Nimesh. Run `terraform fmt` and `terraform validate` where tooling permits. Stat
 clearly what was and was not validated. Never claim the architecture guarantees a
 specific availability figure.
 
-### CI/CD
+## CI/CD
 
-- PR workflow: lockfile install, lint, type-check, unit tests, PostgreSQL integration
-  tests, frontend/backend builds, Terraform validation.
+- PR workflow: lockfile install, lint, type-check, unit tests, explicit expand-only
+  migrations, PostgreSQL integration tests, frontend/backend builds, Terraform
+  validation.
 - Container workflow: API image build, immutable commit-SHA tags, dependency and
   container scanning.
 - Deployment workflow: manual or explicitly gated production example using GitHub
@@ -171,27 +148,12 @@ specific availability figure.
   tests. Leave migration compatibility, canary, approval, and rollback decisions to
   Nimesh.
 
-### Reliability and backpressure
+## Documentation
 
-Provide configuration structures, interfaces, and instrumentation for request timeouts,
-database statement/lock timeouts, pool limits, overload protection, graceful shutdown,
-readiness/liveness checks, rate limiting, retry policies, and failure isolation. Mark
-provisional values as provisional. Do not implement retries, locking, caching, or
-transaction policy inside the human-owned booking engine.
-
-### Documentation
-
-- `docs/SLO.md`: SLIs/SLOs/error budgets, mandatory 99.99% availability target, p95
-  booking latency below 500 ms, zero double-booking requirement, clearly separated
-  proposed SLOs, measurement methodology, alerting structure, expected business errors,
-  and human-review sections. Never present local load testing as verification of
-  availability.
 - One ADR per required topic with context, requirements, alternatives, and reserved
   decision/rationale sections. Do not invent decisions for Nimesh.
-- Runbooks for the seven required incidents with investigation commands, metric
-  locations, and reserved remediation policy.
-- Performance, scalability, reliability, and deployment documents.
-- AI usage and human implementation status, including verification results and
+- Deployment, architecture, AI usage, and human implementation documents.
+- AI usage and human implementation status must include verification results and
   untested infrastructure.
 
 ## Verification and honesty rules
@@ -200,10 +162,10 @@ transaction policy inside the human-owned booking engine.
 - Do not claim locally generated load is production traffic.
 - Do not claim zero recorded consistency violations proves correctness.
 - Do not claim the Terraform architecture was deployed or tested unless it was.
-- Do not fabricate dashboards, metrics, SLO attainment, benchmarks, or reviews.
-- Every generated infrastructure, monitoring, workflow, and test file is AI-assisted.
-- Update `docs/AI_USAGE.md` and `docs/HUMAN_IMPLEMENTATION.md` with the real state of
-  the repository after each substantive change.
+- Do not fabricate dashboards, metrics, benchmarks, deployments, or reviews.
+- Every generated infrastructure, workflow, and test file is AI-assisted.
+- Update `docs/AI_USAGE.md`, `docs/HUMAN_IMPLEMENTATION.md`, and `PROGRESS.md` with the
+  real state of the repository after each substantive change.
 
 ## Local commands
 
@@ -217,16 +179,14 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:integration    # requires PostgreSQL
-pnpm monitoring:up
-pnpm monitoring:down
-pnpm load:dashboard
+pnpm migrate             # requires explicit guard values
 ```
 
 ## Current implementation boundary
 
 The booking controller, DTO, and service shell exist so the application compiles and
 the API contract is visible. The booking service intentionally throws
-`NotImplementedException` and contains `#nimesh_here` markers. No database schema for
-inventory or bookings is declared by AI. The human implementation must add the schema,
-transaction boundaries, concurrency control, idempotency, correctness tests, and
-business metric recording.
+`NotImplementedException` and contains `#nimesh_here` markers. The database schema and
+migration were added by Nimesh. The human implementation must add the transaction
+boundary, concurrency control, idempotency, correctness tests, and business metric
+recording where desired.

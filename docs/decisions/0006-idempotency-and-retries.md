@@ -18,7 +18,7 @@ them.
 - The same idempotency key and logical request must yield at most one confirmed booking.
 - A reused key with a different payload must produce a defined conflict outcome.
 - Retries after a timeout or lost response must be safe.
-- No user IDs, booking IDs, or idempotency keys as metric labels.
+- No user IDs, booking IDs, or idempotency keys in request logs.
 - Idempotency state must survive process restarts.
 - Concurrent requests with the same key must not race into two bookings.
 - Cleanup/expiry policy must be explicit and tested.
@@ -39,11 +39,8 @@ them.
 ## Position of the AI-generated scaffold
 
 - `CreateBookingDto` accepts `idempotencyKey` with transport validation only.
-- Pino redacts the request body field from logs.
 - No idempotency table, cache, TTL, conflict response, or replay mechanism exists.
-- The k6 workload generates a unique key per iteration so it does not accidentally
-  measure idempotency hits.
-- `idempotency_hit_total` is registered but never incremented by AI code.
+- The frontend generates a new key per attempt for the transport contract.
 
 ## Decision (reserved for Nimesh)
 
@@ -60,12 +57,10 @@ which failure windows remain.
 - Leaving the key as transport-only means clients cannot safely retry yet.
 - A durable idempotency record adds write amplification and a cleanup job.
 - The conflict mapping must be stable enough for clients and alerts.
-- Metrics must distinguish genuine idempotency hits from duplicate business requests
-  without high-cardinality labels.
+- Idempotency hits must be distinguishable from duplicate business requests.
 
 ## References
 
 - `apps/api/src/modules/bookings/dto/create-booking.dto.ts`
-- `apps/api/src/observability/business-metrics.interface.ts`
 - [ADR 0005](0005-booking-transaction-and-concurrency.md)
 - [Human implementation guide](../HUMAN_IMPLEMENTATION.md)

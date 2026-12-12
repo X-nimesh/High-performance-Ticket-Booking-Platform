@@ -1,5 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { newId, requestJson, type BookingAttempt, type BookingCustomer } from '../api';
+import {
+  messageFromBody,
+  newId,
+  requestJson,
+  upsertUserSession,
+  type BookingAttempt,
+  type BookingCustomer,
+} from '../api';
 import {
   clearBookingCustomer,
   getBookingSessionId,
@@ -97,6 +104,8 @@ export function BookingConsole() {
     identityFromCustomer(initialCustomer),
   );
   const [identityErrors, setIdentityErrors] = useState<IdentityErrors>({});
+  const [identityError, setIdentityError] = useState<string | null>(null);
+  const [savingIdentity, setSavingIdentity] = useState(false);
   const [editingIdentity, setEditingIdentity] = useState(() => initialCustomer === null);
   const [sessionId] = useState(() => initialCustomer?.sessionId ?? getBookingSessionId());
 
@@ -121,6 +130,7 @@ export function BookingConsole() {
 
   function updateIdentity(field: keyof IdentityState, value: string) {
     setIdentity((previous) => ({ ...previous, [field]: value }));
+    setIdentityError(null);
     setIdentityErrors((previous) => {
       if (!previous[field]) return previous;
       const next = { ...previous };
@@ -129,7 +139,7 @@ export function BookingConsole() {
     });
   }
 
-  function handleIdentitySubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleIdentitySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors = validateIdentity(identity);
@@ -142,6 +152,19 @@ export function BookingConsole() {
       sessionId,
     };
 
+    setSavingIdentity(true);
+    setIdentityError(null);
+    const result = await upsertUserSession(nextCustomer);
+    setSavingIdentity(false);
+
+    if (!result.ok) {
+      setIdentityError(
+        messageFromBody(result.body) ??
+          `Could not save the session (${result.status ?? result.statusText}).`,
+      );
+      return;
+    }
+
     saveBookingCustomer(nextCustomer);
     setCustomer(nextCustomer);
     setIdentity(identityFromCustomer(nextCustomer));
@@ -151,6 +174,7 @@ export function BookingConsole() {
   function handleEditIdentity() {
     setIdentity(identityFromCustomer(customer));
     setIdentityErrors({});
+    setIdentityError(null);
     setEditingIdentity(true);
   }
 
@@ -159,6 +183,7 @@ export function BookingConsole() {
     setCustomer(null);
     setIdentity({ name: '', email: '' });
     setIdentityErrors({});
+    setIdentityError(null);
     setEditingIdentity(true);
     setAttempts([]);
     setSelectedId(null);
@@ -221,12 +246,12 @@ export function BookingConsole() {
       <section className="card identity-card" id="book" aria-labelledby="identity-title">
         <div className="card-heading">
           <div>
-            <p className="eyebrow">Step 1 · Browser session</p>
+            <p className="eyebrow">Step 1 · Saved browser session</p>
             <h2 id="identity-title">{showIdentitySummary ? 'Booking as' : 'Who is booking?'}</h2>
           </div>
           <span className="session-pill">
             <span className="session-dot" aria-hidden="true" />
-            Session only
+            Local storage
           </span>
         </div>
 
@@ -263,16 +288,17 @@ export function BookingConsole() {
                 Forget details
               </button>
               <p className="form-note">
-                Name, email, and session ID live in this tab&apos;s <code>sessionStorage</code>.
-                They are sent with the booking request, but they are not authentication.
+                Name, email, and session ID are saved in this browser&apos;s{' '}
+                <code>localStorage</code> and upserted through <code>/api/users/session</code>. They
+                are not authentication.
               </p>
             </div>
           </>
         ) : (
-          <form onSubmit={handleIdentitySubmit} noValidate>
+          <form onSubmit={handleIdentitySubmit} noValidate aria-busy={savingIdentity}>
             <p className="card-intro">
-              Add the customer details before creating a booking request. The values stay in this
-              browser tab and are included in the request payload.
+              Add the customer details before creating a booking request. They are saved in this
+              browser and upserted to the API users table.
             </p>
 
             <div className="field-grid identity-fields">
@@ -316,23 +342,31 @@ export function BookingConsole() {
             </div>
 
             <div className="form-actions">
-              <button type="submit" className="button button-primary">
-                Continue to booking
+              <button type="submit" className="button button-primary" disabled={savingIdentity}>
+                {savingIdentity ? 'Saving session…' : 'Continue to booking'}
               </button>
               {customer ? (
                 <button
                   type="button"
                   className="button button-ghost"
                   onClick={() => setEditingIdentity(false)}
+                  disabled={savingIdentity}
                 >
                   Cancel
                 </button>
               ) : null}
               <p className="form-note">
-                These details are not an account and are not trusted as authentication. They are
-                stored for this browser session only.
+                These details are not an account and are not trusted as authentication. They stay in
+                this browser until you clear them.
               </p>
             </div>
+
+            {identityError ? (
+              <div className="callout callout-error" role="alert">
+                <strong>Session was not saved</strong>
+                <p>{identityError}</p>
+              </div>
+            ) : null}
           </form>
         )}
       </section>
@@ -443,7 +477,7 @@ export function BookingConsole() {
                   </span>
                 ) : (
                   <span className="field-hint" id="idempotency-key-hint">
-                    Sent to the API, redacted from server logs, and never used as a metric label.
+                    Sent to the API. The human-owned booking transaction decides how it is stored.
                   </span>
                 )}
               </div>
@@ -466,7 +500,7 @@ export function BookingConsole() {
       <section className="card history-card" aria-labelledby="history-title">
         <div className="card-heading">
           <div>
-            <p className="eyebrow">This browser session</p>
+            <p className="eyebrow">This browser</p>
             <h2 id="history-title">Recent attempts</h2>
           </div>
           <span className="muted-label">{attempts.length} / 6</span>

@@ -57,11 +57,11 @@ without evidence and a failure-mode analysis.
 
 - Until evidence exists, PostgreSQL remains the only source of truth.
 - If a cache is added, it becomes part of the booking correctness boundary and needs its
-  own runbook, metrics, and tests.
+  own correctness tests.
 - Static asset caching is independent of domain correctness and can be tuned freely.
 
 ## References
 
 - `apps/web/vite.config.ts`, `apps/web/nginx.conf`
 - `infra/terraform/modules/frontend`
-- [Performance](../PERFORMANCE.md)
+- [Architecture overview](../architecture/overview.md)

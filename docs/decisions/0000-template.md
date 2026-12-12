@@ -44,4 +44,4 @@ anything that must not be changed without a new ADR.
 
 ## References
 
-- Repository paths, related ADRs, runbooks, and external documentation actually used.
+- Repository paths, related ADRs, and external documentation actually used.

@@ -3,24 +3,12 @@ locals {
   ecs_service_name = "${var.project_name}-api"
 
   # #nimesh_here
-  # TODO: Review the provisional database pool, timeout, rate-limit, and overload
-  # values below. They are scaffolding defaults, not production policy decisions.
+  # TODO: Review the provisional database pool size below.
   # #nimesh_end_here
   api_environment = {
-    NODE_ENV                 = "production"
-    PORT                     = "3000"
-    LOG_LEVEL                = "info"
-    DB_POOL_MAX              = "10"
-    DB_CONNECTION_TIMEOUT_MS = "5000"
-    DB_IDLE_TIMEOUT_MS       = "30000"
-    DB_STATEMENT_TIMEOUT_MS  = "5000"
-    DB_LOCK_TIMEOUT_MS       = "2000"
-    REQUEST_TIMEOUT_MS       = "15000"
-    MAX_CONCURRENT_REQUESTS  = "200"
-    RATE_LIMIT_MAX           = "100"
-    RATE_LIMIT_WINDOW_MS     = "60000"
-    METRICS_ENABLED          = "true"
-    OTEL_ENABLED             = var.otel_enabled ? "true" : "false"
+    NODE_ENV    = "production"
+    PORT        = "3000"
+    DB_POOL_MAX = "10"
   }
 }
 
@@ -118,12 +106,11 @@ module "ecs" {
   task_role_arn      = module.iam.ecs_task_role_arn
 
   environment = merge(local.api_environment, {
-    CORS_ORIGIN                 = var.cors_origin != "" ? var.cors_origin : "https://${module.frontend.distribution_domain_name}"
-    DB_HOST                     = module.rds.address
-    DB_PORT                     = tostring(module.rds.port)
-    DB_NAME                     = var.db_name
-    DB_USER                     = var.db_master_username
-    OTEL_EXPORTER_OTLP_ENDPOINT = var.otel_collector_endpoint
+    CORS_ORIGIN = var.cors_origin != "" ? var.cors_origin : "https://${module.frontend.distribution_domain_name}"
+    DB_HOST     = module.rds.address
+    DB_PORT     = tostring(module.rds.port)
+    DB_NAME     = var.db_name
+    DB_USER     = var.db_master_username
   })
 
   secrets = {
@@ -135,21 +122,6 @@ module "ecs" {
   log_retention_days        = var.log_retention_days
   enable_container_insights = var.enable_container_insights
   enable_execute_command    = var.enable_execute_command
-
-  tags = local.tags
-}
-
-module "observability" {
-  source = "../../modules/observability"
-
-  name                     = var.project_name
-  alb_arn_suffix           = module.ecs.alb_arn_suffix
-  target_group_arn_suffix  = module.ecs.target_group_arn_suffix
-  ecs_cluster_name         = module.ecs.cluster_name
-  ecs_service_name         = module.ecs.service_name
-  rds_instance_id          = module.rds.instance_id
-  rds_connection_threshold = var.rds_connection_threshold
-  min_task_count           = var.min_capacity
 
   tags = local.tags
 }

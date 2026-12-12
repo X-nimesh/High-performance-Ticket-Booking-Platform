@@ -15,4 +15,3 @@ infra/terraform/**/*.tfstate
 infra/terraform/**/*.tfstate.*
 infra/terraform/**/*.tfplan
 infra/terraform/**/terraform.tfvars
-load/results/

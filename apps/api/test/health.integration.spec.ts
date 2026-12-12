@@ -47,13 +47,61 @@ describeWithDatabase('API integration (requires PostgreSQL)', () => {
     expect(dataSource.options.type).toBe('postgres');
   });
 
-  it('serves Prometheus metrics with bounded labels', async () => {
-    await app.inject({ method: 'GET', url: '/api/health/live' });
-    const response = await app.inject({ method: 'GET', url: '/api/metrics' });
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['content-type']).toContain('text/plain');
-    expect(response.body).toContain('http_requests_total');
-    expect(response.body).not.toContain('idempotencyKey');
+  it('upserts a browser-session user by session ID', async () => {
+    const payload = {
+      name: 'Session Test',
+      email: 'session-test@example.com',
+      sessionId: 'integration-browser-session',
+    };
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/users/session',
+      payload,
+    });
+    expect(created.statusCode).toBe(200);
+    const createdBody = created.json();
+    expect(createdBody).toMatchObject({
+      name: payload.name,
+      email: payload.email,
+      sessionId: payload.sessionId,
+    });
+    expect(typeof createdBody.id).toBe('string');
+
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/api/users/session',
+      payload: { ...payload, name: 'Updated Session Test' },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toMatchObject({
+      id: createdBody.id,
+      name: 'Updated Session Test',
+      email: payload.email,
+      sessionId: payload.sessionId,
+    });
+  });
+
+  it('rejects an email already linked to another browser session', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/users/session',
+      payload: {
+        name: 'Another Session',
+        email: 'session-test@example.com',
+        sessionId: 'integration-other-session',
+      },
+    });
+    expect(response.statusCode).toBe(409);
+  });
+
+  it('validates the browser-session user before writing', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/users/session',
+      payload: { name: '', email: 'not-an-email', sessionId: '' },
+    });
+    expect(response.statusCode).toBe(400);
   });
 
   it('keeps the booking engine explicitly unimplemented', async () => {

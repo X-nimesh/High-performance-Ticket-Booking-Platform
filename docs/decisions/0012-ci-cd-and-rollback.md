@@ -77,5 +77,4 @@ evidence needed before production promotion.
 
 - `.github/workflows/`
 - [Deployment](../DEPLOYMENT.md)
-- [Runbook: failed deployment](../runbooks/failed-deployment.md)
 - [ADR 0011](0011-database-migrations.md)

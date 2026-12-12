@@ -1,9 +1,10 @@
 
 
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
-import { UserEntity } from "./users.model";
-import { TicketTypeEntity } from "./ticketTypes.model";
-import { BaseDateTimeEntity } from "src/database/entities/base.model";
+import { UserEntity } from "./users.entity";
+import { TicketTypeEntity } from "./ticketTypes.entity";
+import { BaseDateTimeEntity } from "../../../database/entities/base.entity";
+
 
 //no-ai
 

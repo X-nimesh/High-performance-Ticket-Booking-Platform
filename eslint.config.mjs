@@ -13,7 +13,6 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       'infra/**',
-      'load/**',
       'scripts/**',
       'docs/**',
     ],

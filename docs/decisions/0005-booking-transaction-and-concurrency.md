@@ -14,8 +14,8 @@ outcomes. These decisions are explicitly human-owned: AI assistance must not imp
 inventory mutation, locking, retries inside the transaction, isolation policy, or
 double-booking prevention.
 
-The current API exposes `POST /api/bookings` and returns `501`. No schema or transaction
-exists.
+The current API exposes `POST /api/bookings` and returns `501`. The user-owned schema
+exists, but no booking transaction or concurrency control exists.
 
 ## Requirements
 
@@ -51,11 +51,11 @@ These are recorded for Nimesh's evaluation; the scaffold selects none.
 - The booking endpoint, DTO, module, and service shell compile.
 - `BookingsService.createBooking` contains `#nimesh_here` markers and throws
   `NotImplementedException`.
-- `DatabaseService` exposes the TypeORM `DataSource` and supports explicit
-  `createQueryRunner()` transactions so Nimesh can write the boundary explicitly.
-- Business counters exist but no AI-owned code increments them.
-- No inventory schema, allocation algorithm, isolation level, or retry policy is
-  implemented.
+- `DatabaseService` exposes the TypeORM `DataSource`, so Nimesh can write the boundary
+  explicitly.
+- No business metrics are recorded.
+- The entities and initial migration exist as user-owned `//no-ai` files. No allocation
+  algorithm, isolation level, locking strategy, or retry policy is implemented.
 
 ## Decision (reserved for Nimesh)
 
@@ -73,7 +73,7 @@ behaviour, and the tests that demonstrate the invariant.
 - Until this decision is implemented, `POST /api/bookings` remains unimplemented and no
   performance result from it is meaningful.
 - The chosen strategy determines pool pressure, latency under contention, and failure
-  modes that runbooks must cover.
+  modes that the human-owned implementation must handle.
 - Correctness tests must include concurrent attempts against the same inventory and must
   assert both the final inventory and the set of confirmed bookings.
 
@@ -92,5 +92,4 @@ At minimum, the implementation should provide:
 
 - `apps/api/src/modules/bookings/bookings.service.ts`
 - `apps/api/src/database/database.module.ts`
-- [Runbook: inventory consistency](../runbooks/inventory-consistency.md)
 - [Human implementation guide](../HUMAN_IMPLEMENTATION.md)

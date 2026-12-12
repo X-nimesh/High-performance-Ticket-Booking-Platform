@@ -1,10 +1,12 @@
 //no-ai
 
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
-import { EventEntity } from "./events.model";
+import { EventEntity } from "./events.entity";
+import { BaseDateTimeEntity } from "../../../database/entities/base.entity";
+
 
 @Entity('ticket_types')
-export class TicketTypeEntity {
+export class TicketTypeEntity extends BaseDateTimeEntity {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 

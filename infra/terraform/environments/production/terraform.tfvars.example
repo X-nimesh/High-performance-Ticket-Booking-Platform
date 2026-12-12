@@ -23,7 +23,3 @@ container_image_tag = "bootstrap"
 alb_certificate_arn            = ""
 frontend_acm_certificate_arn   = ""
 frontend_domain_aliases        = []
-
-# Leave tracing disabled until a collector/backend exists.
-otel_enabled           = false
-otel_collector_endpoint = ""

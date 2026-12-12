@@ -1,6 +1,6 @@
 //no-ai
 
-import { BaseDateTimeEntity } from "src/database/entities/base.model";
+import { BaseDateTimeEntity } from "../../../database/entities/base.entity";
 import { Column, Entity, PrimaryGeneratedColumn } from "typeorm";
 
 @Entity('users')

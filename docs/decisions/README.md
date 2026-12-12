@@ -27,9 +27,7 @@ explicitly. Following a mandate is not the same as an AI-authored architectural 
 | [0005](0005-booking-transaction-and-concurrency.md) | Booking transaction and concurrency control     | Nimesh         |
 | [0006](0006-idempotency-and-retries.md)             | Idempotency, retries, and duplicate suppression | Nimesh         |
 | [0007](0007-caching-strategy.md)                    | Caching strategy                                | Nimesh         |
-| [0008](0008-observability-and-telemetry.md)         | Observability and telemetry                     | Nimesh         |
 | [0009](0009-aws-topology.md)                        | AWS compute, networking, and data topology      | Nimesh         |
-| [0010](0010-scaling-and-capacity.md)                | Scaling, capacity, and connection pooling       | Nimesh         |
 | [0011](0011-database-migrations.md)                 | Database migrations and compatibility           | Nimesh         |
 | [0012](0012-ci-cd-and-rollback.md)                  | CI/CD, release approval, and rollback           | Nimesh         |
 

@@ -50,8 +50,8 @@ function outcomeFor(result: BookingAttempt['result']): {
   if (result.status === 429) {
     return {
       tone: 'warn',
-      title: 'Rate limited',
-      detail: message ?? 'The API rejected this request because the per-IP rate limit was reached.',
+      title: 'Request throttled',
+      detail: message ?? 'The request was rejected before reaching the booking boundary.',
     };
   }
 
@@ -83,9 +83,7 @@ function outcomeFor(result: BookingAttempt['result']): {
     return {
       tone: 'error',
       title: 'Server error',
-      detail:
-        message ??
-        'The API returned a server error. Inspect structured logs and metrics before retrying.',
+      detail: message ?? 'The API returned a server error. Inspect the API console output.',
     };
   }
 
