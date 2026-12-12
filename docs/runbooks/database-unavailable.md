@@ -81,4 +81,4 @@ commit, clients may retry; idempotency determines whether that is safe.
 - [Reliability](../RELIABILITY.md)
 - [ADR 0004](../decisions/0004-postgresql-system-of-record.md)
 - [Runbook: connection pool exhaustion](db-pool-exhaustion.md)
-- `apps/api/src/health/health.controller.ts`
+- `apps/api/src/modules/health/health.controller.ts`

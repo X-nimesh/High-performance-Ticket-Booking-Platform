@@ -19,6 +19,9 @@ FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /prod/api ./
+# pnpm deploy does not include build output because dist is ignored by the package
+# manager's packing rules. Copy the compiled application explicitly.
+COPY --from=build --chown=node:node /workspace/apps/api/dist ./dist
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \

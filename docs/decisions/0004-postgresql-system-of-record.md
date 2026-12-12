@@ -37,10 +37,11 @@ hidden behind a repository abstraction.
 
 ## Position of the AI-generated scaffold
 
-- `DatabaseService` wraps a `pg` pool, exports the raw pool/client for the human
+- `DatabaseService` wraps the initialized TypeORM `DataSource`, exports it for the human
   transaction boundary, and records query duration plus pool gauges.
 - Connection options set `statement_timeout` and `lock_timeout` from configuration.
-- `/api/health/ready` runs `SELECT 1` through the same pool.
+- `/api/health/ready` runs `SELECT 1` through the same DataSource.
+- TypeORM runtime schema synchronisation is disabled; migrations are explicit.
 - **No inventory table, booking table, index, constraint, trigger, or transaction is
   declared by AI.** The booking service throws `NotImplementedException`.
 - Terraform provisions a private RDS PostgreSQL instance with a Secrets Manager-managed

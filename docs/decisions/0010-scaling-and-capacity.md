@@ -39,7 +39,7 @@ autoscaling thresholds, pool limits, and performance optimisations are human-own
 ## Position of the AI-generated scaffold
 
 - API instances are stateless; the frontend is static.
-- The pg pool maximum defaults to 10 per instance and is configurable
+- The TypeORM/pg pool maximum defaults to 10 per instance and is configurable
   (`DB_POOL_MAX`); total capacity is `instances × DB_POOL_MAX` plus operational
   connections.
 - Per-instance admission control defaults to 200 in-flight requests and returns `503`

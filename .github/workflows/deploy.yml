@@ -122,6 +122,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies from lockfile
+        run: pnpm install --frozen-lockfile
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
@@ -146,7 +158,7 @@ jobs:
             echo "MIGRATION_KIND=expand"
           } >> "$GITHUB_ENV"
 
-      # Fails closed until the human owner chooses and implements a migration tool.
+      # TypeORM is configured, but the runner remains guarded and expand-only.
       # This workflow never runs destructive or contract migrations.
       - name: Run migration runner
         run: bash scripts/migrate.sh

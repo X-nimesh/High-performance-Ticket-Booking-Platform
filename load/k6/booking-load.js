@@ -47,6 +47,11 @@ export default function bookingWorkload() {
     // Unique per attempt so the workload does not accidentally become an
     // idempotency-hit benchmark. This value never becomes a metric label.
     idempotencyKey: `${__VU}-${__ITER}-${Date.now()}`,
+    customer: {
+      name: 'k6 booking workload',
+      email: 'k6-booking@example.invalid',
+      sessionId: `k6-${__VU}-${__ITER}`,
+    },
   });
 
   const response = http.post(`${baseUrl}/api/bookings`, payload, {

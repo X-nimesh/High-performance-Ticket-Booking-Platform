@@ -557,6 +557,94 @@ pre {
   white-space: nowrap;
 }
 
+/* Browser-session identity */
+
+.session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(94, 234, 212, 0.2);
+  border-radius: 999px;
+  background: rgba(94, 234, 212, 0.06);
+  color: var(--accent);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.session-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.1);
+}
+
+.identity-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin-top: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--border);
+}
+
+.identity-summary > div {
+  min-width: 0;
+  padding: 13px 14px;
+  background: rgba(4, 14, 24, 0.56);
+}
+
+.identity-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--faint);
+  font-size: 0.61rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.identity-summary strong,
+.identity-summary code {
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity-summary code {
+  color: var(--muted);
+  font-size: 0.69rem;
+}
+
+.identity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.identity-actions .form-note {
+  flex-basis: 100%;
+  max-width: none;
+}
+
+.identity-fields {
+  margin-top: 4px;
+}
+
 .endpoint-pill {
   display: inline-flex;
   align-items: center;
@@ -1363,6 +1451,15 @@ form {
 
   .field-grid {
     grid-template-columns: 1fr;
+  }
+
+  .identity-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .identity-actions {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .exchange-grid {

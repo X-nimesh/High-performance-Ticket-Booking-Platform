@@ -1,5 +1,5 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { DatabaseService } from '../database/database.module';
+import { DatabaseService } from '../../database/database.module';
 
 @Controller('health')
 export class HealthController {

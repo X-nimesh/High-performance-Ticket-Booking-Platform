@@ -59,6 +59,9 @@ jobs:
       - name: PostgreSQL integration tests
         run: pnpm test:integration
 
+      - name: Validate TypeORM migration configuration
+        run: pnpm --filter @techkraft/api migration:show
+
       - name: Build frontend and backend
         run: pnpm build
 

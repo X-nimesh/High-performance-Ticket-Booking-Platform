@@ -44,4 +44,5 @@ git). Hardware, OS, Node, Docker, and k6 versions are recorded for reproducibili
 
 `POST /api/bookings` returns `501` until Nimesh implements the booking transaction. The
 k6 thresholds will therefore fail, and the run says nothing about booking throughput or
-correctness. See `docs/PERFORMANCE.md`.
+correctness. The workload sends a synthetic customer object because the transport DTO
+requires one; it is not a persisted user record. See `docs/PERFORMANCE.md`.

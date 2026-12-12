@@ -65,7 +65,7 @@ which failure windows remain.
 
 ## References
 
-- `apps/api/src/bookings/create-booking.dto.ts`
+- `apps/api/src/modules/bookings/dto/create-booking.dto.ts`
 - `apps/api/src/observability/business-metrics.interface.ts`
 - [ADR 0005](0005-booking-transaction-and-concurrency.md)
 - [Human implementation guide](../HUMAN_IMPLEMENTATION.md)

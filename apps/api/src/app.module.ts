@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { LoggerModule } from 'nestjs-pino';
-import { BookingsModule } from './bookings/bookings.module';
 import configuration, { validateEnvironment } from './config/configuration';
 import { DatabaseModule } from './database/database.module';
-import { HealthModule } from './health/health.module';
+import { buildDataSourceOptions } from './database/typeorm-options';
+import { BookingsModule } from './modules/bookings/bookings.module';
+import { HealthModule } from './modules/health/health.module';
 import { ObservabilityModule } from './observability/observability.module';
 
 @Module({
@@ -30,6 +32,9 @@ import { ObservabilityModule } from './observability/observability.module';
               'req.headers.cookie',
               'res.headers["set-cookie"]',
               'req.body.idempotencyKey',
+              'req.body.customer.name',
+              'req.body.customer.email',
+              'req.body.customer.sessionId',
               'req.body.payment',
               'req.body.cardNumber',
             ],
@@ -49,6 +54,20 @@ import { ObservabilityModule } from './observability/observability.module';
                 }
               : undefined,
         },
+      }),
+    }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        ...buildDataSourceOptions({
+          url: config.getOrThrow<string>('database.url'),
+          poolMax: config.getOrThrow<number>('database.poolMax'),
+          connectionTimeoutMs: config.getOrThrow<number>('database.connectionTimeoutMs'),
+          idleTimeoutMs: config.getOrThrow<number>('database.idleTimeoutMs'),
+          statementTimeoutMs: config.getOrThrow<number>('database.statementTimeoutMs'),
+          lockTimeoutMs: config.getOrThrow<number>('database.lockTimeoutMs'),
+        }),
+        autoLoadEntities: true,
       }),
     }),
     ObservabilityModule,

@@ -5,22 +5,23 @@
 The scaffold compiles, runs, exposes health and metrics, builds Docker images, and passes
 its automated checks. The booking engine is deliberately unimplemented.
 
-| Area                            | State                                                    |
-| ------------------------------- | -------------------------------------------------------- |
-| API transport                   | Working NestJS/Fastify app                               |
-| Frontend console                | Working React console; calls the real API, no fake data  |
-| Frontend E2E/accessibility      | None                                                     |
-| Health                          | Liveness and database-backed readiness work              |
-| Metrics                         | HTTP, runtime, pool, query, business counters registered |
-| Booking endpoint                | `POST /api/bookings` returns `501`                       |
-| Booking schema                  | None                                                     |
-| Booking transaction/concurrency | None                                                     |
-| Idempotency                     | Contract field only                                      |
-| Business metric recording       | Interfaces only                                          |
-| Payments                        | None                                                     |
-| Migration runner                | Fails closed                                             |
-| AWS deployment                  | Terraform validated only; not applied                    |
-| Production SLO evidence         | None                                                     |
+| Area                            | State                                                     |
+| ------------------------------- | --------------------------------------------------------- |
+| API transport                   | Working NestJS/Fastify app                                |
+| Frontend console                | Working React console; calls the real API, no fake data   |
+| Customer identity               | Browser-session name/email; transport only, not persisted |
+| Frontend E2E/accessibility      | None                                                      |
+| Health                          | Liveness and database-backed readiness work               |
+| Metrics                         | HTTP, runtime, pool, query, business counters registered  |
+| Booking endpoint                | `POST /api/bookings` returns `501`                        |
+| Booking schema                  | None                                                      |
+| Booking transaction/concurrency | None                                                      |
+| Idempotency                     | Contract field only                                       |
+| Business metric recording       | Interfaces only                                           |
+| Payments                        | None                                                      |
+| Migration runner                | TypeORM configured; guarded expand-only runner            |
+| AWS deployment                  | Terraform validated only; not applied                     |
+| Production SLO evidence         | None                                                      |
 
 ## What Nimesh owns
 
@@ -34,7 +35,8 @@ The following are non-negotiable human decisions and implementations:
 5. Payment behaviour (not implemented).
 6. Business metric recording at transaction boundaries.
 7. Correctness, concurrency, crash, and idempotency tests.
-8. Migration tool, compatibility strategy, and rollback.
+8. Migration compatibility strategy, approval, and rollback. TypeORM is selected as the
+   migration runner at Nimesh's request; the schema and policy are still human-owned.
 9. Production sizing, pool/pooler strategy, autoscaling, and capacity.
 10. SLO acceptance, alert routing, approval, canary, and rollback policy.
 11. AWS account/state/TLS/DNS/security decisions and deployment.
@@ -46,6 +48,18 @@ The following are non-negotiable human decisions and implementations:
 Before writing endpoints:
 
 - Define event, ticket type/inventory, booking, and idempotency records.
+- Decide whether the users table is a separate identity module or a guest-booking
+  snapshot. The browser currently sends `customer: { name, email, sessionId }` with each
+  booking request. The API validates it but does not trust it as authentication or persist
+  it.
+- The current users sketch contains `name` and `session_id`; the frontend also sends
+  `email`. If email is persisted, add the column and decide whether it is unique.
+- If a `UsersModule` owns users, place it in `apps/api/src/modules/users`, have it
+  create/upsert the user by the browser session, and return a user ID. The booking contract
+  can then use `userId` (or resolve the session on the server) instead of forwarding the
+  customer object. That is a human decision.
+- Place entities in `*.entity.ts` for automatic discovery, or register `*.model.ts` files
+  explicitly. Use relative imports in entity files.
 - Decide the unit of inventory (seat, ticket type quantity, reservation holder).
 - Define the invariant: what must always be true after any concurrent history?
 - Add database constraints that make invalid states impossible where possible.
@@ -57,7 +71,7 @@ able to enforce or detect the invariant.
 
 ### 2. Implement the transaction
 
-In `apps/api/src/bookings/bookings.service.ts`, replace the `NotImplementedException`
+In `apps/api/src/modules/bookings/bookings.service.ts`, replace the `NotImplementedException`
 with the human-owned transaction. The file currently contains:
 
 ```typescript
@@ -69,7 +83,8 @@ with the human-owned transaction. The file currently contains:
 ```
 
 Preserve those markers until the work is complete. Use the exported `DatabaseService`
-pool/client to build the boundary explicitly. Decide:
+`dataSource` or `dataSource.createQueryRunner()` to build the boundary explicitly.
+TypeORM's runtime schema synchronisation is disabled. Decide:
 
 - What is read and written inside the transaction?
 - What locks or conditional writes are used?
@@ -123,11 +138,13 @@ Required evidence (examples):
 A run with zero observed double bookings is not proof. The test must make the failure mode
 reachable and assert the invariant.
 
-### 6. Choose and implement the migration runner
+### 6. Review and implement the migration policy
 
-`scripts/migrate.sh` intentionally fails closed. Add the chosen runner at the marked
-location and define:
+TypeORM is configured as the migration runner at Nimesh's request. The data source,
+migration scripts, and guarded runner exist, but there are **no domain migrations** yet.
+Define:
 
+- the inventory and booking schema as reviewed TypeORM migrations;
 - expand/contract sequencing;
 - how migrations are tested;
 - what is forbidden during a rolling deployment;
@@ -135,7 +152,16 @@ location and define:
 - how drift is detected;
 - who approves contract/destructive changes.
 
-Do not run destructive DDL from CI by default.
+Useful commands:
+
+```bash
+pnpm --filter @techkraft/api migration:show
+pnpm --filter @techkraft/api migration:create src/database/migrations/Name
+pnpm --filter @techkraft/api migration:generate src/database/migrations/Name
+```
+
+`scripts/migrate.sh` still fails closed unless `ALLOW_DB_MIGRATIONS=true` and
+`MIGRATION_KIND=expand` are set. Do not run destructive DDL from CI by default.
 
 ### 7. Decide reliability and capacity policy
 
@@ -182,7 +208,7 @@ coverage.
 - [ ] Crash/restart test shows no partial booking.
 - [ ] Business metrics recorded at the transaction boundary with bounded labels.
 - [ ] Integration/concurrency tests run in CI against PostgreSQL.
-- [ ] Migration runner and expand/contract process implemented.
+- [ ] TypeORM migration runner validated; expand/contract process approved and implemented.
 - [ ] Reliability values and retry policy decided.
 - [ ] Capacity/pool/autoscaling values measured or explicitly provisional.
 - [ ] SLOs accepted; alert routing/paging configured.
@@ -195,16 +221,16 @@ coverage.
 AI assistance must preserve these markers. Remove or update them only as part of the
 human implementation.
 
-| File                                              | Marker purpose                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `apps/api/src/bookings/bookings.service.ts`       | Booking transaction, idempotency, double-booking prevention, business metrics  |
-| `infra/terraform/environments/production/main.tf` | Provisional runtime/pool/timeout/rate-limit values                             |
-| `infra/terraform/modules/networking/main.tf`      | NAT topology/cost; VPC endpoint/egress decision                                |
-| `infra/terraform/modules/ecs/main.tf`             | Task sizing/platform/rollout percentages; autoscaling thresholds and cooldowns |
-| `infra/terraform/modules/rds/main.tf`             | Sizing, IOPS, backup/recovery, maintenance, Multi-AZ cost                      |
-| `infra/terraform/modules/iam/main.tf`             | GitHub OIDC subject restriction                                                |
-| `infra/terraform/modules/observability/main.tf`   | Alarm thresholds, routing, paging, duplication with Prometheus                 |
-| `scripts/migrate.sh`                              | Migration tool and compatibility strategy                                      |
+| File                                                | Marker purpose                                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `apps/api/src/modules/bookings/bookings.service.ts` | Booking transaction, idempotency, double-booking prevention, business metrics  |
+| `infra/terraform/environments/production/main.tf`   | Provisional runtime/pool/timeout/rate-limit values                             |
+| `infra/terraform/modules/networking/main.tf`        | NAT topology/cost; VPC endpoint/egress decision                                |
+| `infra/terraform/modules/ecs/main.tf`               | Task sizing/platform/rollout percentages; autoscaling thresholds and cooldowns |
+| `infra/terraform/modules/rds/main.tf`               | Sizing, IOPS, backup/recovery, maintenance, Multi-AZ cost                      |
+| `infra/terraform/modules/iam/main.tf`               | GitHub OIDC subject restriction                                                |
+| `infra/terraform/modules/observability/main.tf`     | Alarm thresholds, routing, paging, duplication with Prometheus                 |
+| `scripts/migrate.sh`                                | Expand/contract compatibility, approval, and rollback policy                   |
 
 ## What not to do
 

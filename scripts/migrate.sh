@@ -3,11 +3,13 @@ set -euo pipefail
 
 # Migration runner guard.
 #
-# The migration tool and compatibility strategy are human-owned decisions. This script
-# fails closed rather than inventing a migration policy. It refuses destructive or
-# contract migrations and requires explicit opt-in.
+# TypeORM is configured as the migration runner at Nimesh's request (2026-12-12).
+# Schema design, expand/contract compatibility, approval, and rollback policy remain
+# human-owned. This script only permits explicitly approved expand migrations.
 #
-# To use it, Nimesh should add the chosen migration runner at the marked location.
+# Usage (from repository root):
+#   ALLOW_DB_MIGRATIONS=true MIGRATION_KIND=expand \
+#     DATABASE_URL=postgresql://... pnpm migrate
 
 if [[ "${ALLOW_DB_MIGRATIONS:-false}" != "true" ]]; then
   echo "Refusing to run migrations: set ALLOW_DB_MIGRATIONS=true explicitly." >&2
@@ -29,11 +31,8 @@ echo "Migration mode: expand-only"
 echo "Database: configured via DATABASE_URL (value not printed)"
 
 # #nimesh_here
-# TODO: Select and configure the migration tool (for example node-pg-migrate,
-# Prisma Migrate, or Flyway) and the expand/contract compatibility strategy.
-# Do not add destructive DDL here.
+# TODO: Approve the expand/contract compatibility, approval, and rollback policy before
+# the first production migration. Do not add destructive DDL here.
 # #nimesh_end_here
 
-echo "No migration runner is configured in this AI-generated scaffold." >&2
-echo "Failing closed. See docs/DEPLOYMENT.md and docs/HUMAN_IMPLEMENTATION.md." >&2
-exit 1
+pnpm --filter @techkraft/api migration:run

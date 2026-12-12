@@ -12,11 +12,18 @@ export type ApiResult = {
   requestId: string | null;
 };
 
+export type BookingCustomer = {
+  name: string;
+  email: string;
+  sessionId: string;
+};
+
 export type BookingPayload = {
   eventId: string;
   ticketTypeId: string;
   quantity: number;
   idempotencyKey: string;
+  customer: BookingCustomer;
 };
 
 export type BookingAttempt = {

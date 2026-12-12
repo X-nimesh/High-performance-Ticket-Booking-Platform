@@ -87,14 +87,20 @@ token is optional locally; in AWS the endpoint is blocked at the ALB regardless.
 
 ## Database schema and migrations
 
-No schema or migration files are included. `scripts/migrate.sh`:
+TypeORM is configured as the runtime data source and the migration runner. No inventory
+or booking schema or domain migration is included. Runtime schema synchronisation and
+automatic migration execution are disabled.
+
+`scripts/migrate.sh`:
 
 - refuses to run unless `ALLOW_DB_MIGRATIONS=true`;
 - refuses anything except `MIGRATION_KIND=expand`;
 - requires `DATABASE_URL`;
-- fails closed because no migration runner is configured.
+- invokes `pnpm --filter @techkraft/api migration:run`.
 
-The migration tool, compatibility strategy, and rollback policy are reserved for Nimesh.
+`migration:show` and the guarded runner were validated against local PostgreSQL. They
+created the `typeorm_migrations` bookkeeping table only. The expand/contract compatibility
+strategy, approval, drift detection, and rollback policy are still reserved for Nimesh.
 See [ADR 0011](decisions/0011-database-migrations.md). Never run destructive/contract
 migrations during a rolling deployment or from an incident runbook without approval.
 
@@ -152,7 +158,7 @@ The workflow is **manual only** and requires `confirm_deploy=true`.
 2. **build-and-push** — assumes the OIDC role, logs in to ECR, builds and pushes the
    immutable `sha-<commit>` image.
 3. **migrate** (optional) — resolves the RDS secret, sets `MIGRATION_KIND=expand`, and
-   runs `scripts/migrate.sh`. It fails closed until a runner is implemented.
+   runs the guarded TypeORM migration runner. It fails closed unless explicitly approved.
 4. **deploy-api** — renders a new task definition with the image, updates the ECS service,
    waits for stability, then polls `/api/health/ready` for up to 5 minutes.
 5. **deploy-frontend** — builds with `VITE_API_BASE_URL`, syncs to S3, invalidates
@@ -224,7 +230,8 @@ Do not claim a command passed unless it was actually run. Record results in
 - API and frontend images build, and the full Compose stack was validated locally; no
   vulnerability scan or production image was produced.
 - k6 was run only through Docker for short smoke workloads; no sustained benchmark exists.
-- No migration runner, schema, or production data.
+- TypeORM migration runner configured, but no domain schema, production migration, or
+  production data exists.
 - No Alertmanager/paging, WAF, durable trace backend, or remote state.
 - No canary/blue-green strategy.
 - The booking engine returns `501`.
@@ -234,7 +241,8 @@ Do not claim a command passed unless it was actually run. Record results in
 - AWS account/region/state strategy and whether to deploy at all.
 - TLS/DNS/domain ownership.
 - Sizing, scaling, database capacity, cost, and recovery targets.
-- Migration tool, compatibility strategy, and approval.
+- Migration compatibility strategy, approval, drift detection, and rollback. TypeORM is
+  selected as the tool at Nimesh's request.
 - Canary/blue-green, approval gates, and rollback policy.
 - Alert routing and on-call.
 

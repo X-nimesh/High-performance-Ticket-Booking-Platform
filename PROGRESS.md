@@ -4,10 +4,11 @@ This file is the running record of what has been built, what was actually verifi
 what remains human-owned. It is intentionally factual: a checked box means the command or
 inspection happened, not that the production system is ready.
 
-- **Last updated:** 2026-12-11
-- **Repository state:** git repository on `main`; HEAD `53e101e`; the working tree has
+- **Last updated:** 2026-12-12
+- **Repository state:** git repository on `main`; HEAD `8e44eff`; the working tree has
   uncommitted changes. See `git status` before handing off or committing.
-- **Current milestone:** complete the frontend console without inventing booking behaviour.
+- **Current milestone:** TypeORM and the guarded migration runner are configured, and API
+  feature modules are grouped under `src/modules` without inventing the booking schema.
 
 ## Current snapshot
 
@@ -15,7 +16,9 @@ inspection happened, not that the production system is ready.
 | ------------------------------- | -------------------------------------------------------------------- |
 | Monorepo and tooling            | Complete                                                             |
 | NestJS/Fastify API              | Complete transport shell; booking endpoint returns `501` by design   |
+| API source layout               | Feature modules under `src/modules`; shared infrastructure at `src`  |
 | PostgreSQL integration          | Running locally; health checks and integration tests pass            |
+| TypeORM                         | DataSource + guarded migration runner; no domain schema              |
 | Frontend console                | Complete scaffold UI; calls the real API and shows the real response |
 | Observability                   | Pino, Prometheus, Grafana, OTel collector verified locally           |
 | Prometheus rules and dashboards | 9 rules, 5 dashboards, all 49 PromQL expressions evaluated           |
@@ -66,6 +69,39 @@ inspection happened, not that the production system is ready.
 - Created [HANDOFF.md](HANDOFF.md) for the next AI agent with current state, gaps,
   guardrails, and questions that require Nimesh's decisions.
 
+### 2026-12-12 — TypeORM and migration setup
+
+- Added `@nestjs/typeorm`, `typeorm`, and `ts-node`.
+- Added a shared TypeORM PostgreSQL configuration, a CLI `DataSource`, and Nest runtime
+  wiring. Runtime `synchronize` and `migrationsRun` are disabled.
+- Refactored `DatabaseService` to wrap the initialized `DataSource` while preserving query
+  duration and pool metrics.
+- Added guarded TypeORM migration commands and a `pnpm migrate` runner.
+- Added a unit test for TypeORM options and an integration assertion that the DataSource is
+  initialized.
+- Updated the PR workflow to validate the TypeORM migration configuration.
+- No inventory or booking entity, table, migration, transaction, or concurrency control
+  was added. The `#nimesh_here` markers remain.
+
+### 2026-12-12 — API modules and browser-session identity
+
+- Moved the API feature code to `apps/api/src/modules/bookings` and
+  `apps/api/src/modules/health`. Shared infrastructure remains under `src/config`,
+  `src/database`, `src/observability`, and `src/reliability`.
+- Moved the booking DTO to `modules/bookings/dto/create-booking.dto.ts`.
+- Moved the user-owned `apps/api/src/bookings/models/events.model.ts` unchanged to
+  `apps/api/src/modules/bookings/models/events.model.ts`; its `//no-ai` marker and content
+  were preserved.
+- Added a browser-session customer step before the booking form. It validates name and
+  email, stores them in `sessionStorage`, and adds
+  `customer: { name, email, sessionId }` to the booking request.
+- Added nested transport validation for the customer object and redacted customer name,
+  email, and session ID from Pino request logs.
+- Added an integration assertion that invalid customer identity returns `400` before the
+  `501` booking boundary.
+- The customer object is not authentication and is not persisted by the API. The users
+  table, user module, and any `user_id` relationship remain human-owned.
+
 ## Verification record
 
 ### Frontend and monorepo checks (2026-12-11)
@@ -93,6 +129,52 @@ loaded in a headless Brave/Chromium session. Screenshots of the initial state an
 [docs/evidence](docs/evidence/README.md). The form submission went through nginx to the
 running API. These checks confirm that the UI shell compiles, renders, and displays the
 real HTTP outcome; they do not confirm booking behaviour.
+
+### TypeORM and migration checks (2026-12-12)
+
+| Command                                                                        | Result                                                                |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `CI=true pnpm --filter @techkraft/api typecheck`                               | Passed                                                                |
+| Targeted ESLint on AI-owned API files                                          | Passed                                                                |
+| `CI=true pnpm --filter @techkraft/api test`                                    | Passed; 4 suites, 12 tests                                            |
+| `DATABASE_URL=... pnpm --filter @techkraft/api test:integration`               | Passed; 6 tests, including customer validation and TypeORM DataSource |
+| `DATABASE_URL=... pnpm --filter @techkraft/api migration:show`                 | Passed; no migrations pending                                         |
+| `ALLOW_DB_MIGRATIONS=true MIGRATION_KIND=expand DATABASE_URL=... pnpm migrate` | Passed; no migrations pending                                         |
+| `pnpm migrate` without explicit approval                                       | Refused with exit 1, as designed                                      |
+| `CI=true pnpm build`                                                           | Passed; Nest and Vite builds                                          |
+| `docker compose --profile app build backend`                                   | Passed; runtime image includes compiled `dist`                        |
+| Backend and nginx-proxy readiness                                              | `200`; TypeOrmCoreModule initialized                                  |
+| `db_pool_*` metrics                                                            | Live pool counters exposed                                            |
+| `CI=true pnpm format:check`                                                    | Blocked only by user-owned `.model.ts` files                          |
+
+`CI=true pnpm lint` currently fails on unused imports in the user-owned
+`apps/api/src/database/entities/base.model.ts`. That file is marked `//no-ai` and was left
+untouched at Nimesh's request; AI-owned files pass targeted ESLint. Repository-wide
+Prettier likewise passes for AI-owned files and flags only the user-owned model files.
+
+Local PostgreSQL now contains the `typeorm_migrations` bookkeeping table. No booking or
+inventory schema exists.
+
+### API modules and customer-session checks (2026-12-12)
+
+| Command                                               | Result                                   |
+| ----------------------------------------------------- | ---------------------------------------- |
+| `CI=true pnpm --filter @techkraft/api typecheck`      | Passed after the module move             |
+| `CI=true pnpm --filter @techkraft/web typecheck`      | Passed                                   |
+| Targeted ESLint on AI-owned API and web files         | Passed                                   |
+| `CI=true pnpm test`                                   | Passed; 4 suites, 12 tests               |
+| `DATABASE_URL=... CI=true pnpm test:integration`      | Passed; 1 suite, 6 tests                 |
+| `CI=true pnpm build`                                  | Passed; Nest and Vite production builds  |
+| `docker compose --profile app build backend frontend` | Passed; both images rebuilt              |
+| `docker compose --profile app up -d backend frontend` | Passed; backend healthy                  |
+| `GET http://localhost:3000/api/health/ready`          | `200`                                    |
+| `GET http://localhost:8080/`                          | `200`                                    |
+| `POST /api/bookings` with valid customer object       | `501`; reached the reserved boundary     |
+| `POST /api/bookings` with malformed customer object   | `400`; nested DTO validation rejected it |
+
+The frontend customer-session flow compiles and the API validates/rejects malformed
+customer identity. No automated browser E2E test was added, so the form interaction and
+`sessionStorage` persistence were not exercised by a browser test in this change.
 
 ### Not yet verified for the frontend
 
@@ -125,7 +207,8 @@ real HTTP outcome; they do not confirm booking behaviour.
 3. Implement durable idempotency and replay/conflict semantics.
 4. Record business metrics at the real transaction boundary.
 5. Add concurrency, replay, crash/restart, and multi-instance correctness tests.
-6. Choose and implement the migration runner with expand/contract compatibility.
+6. Approve the migration compatibility/approval/rollback policy and add reviewed domain
+   migrations. TypeORM is configured as the runner.
 7. Review reliability, capacity, pool, autoscaling, and SLO policies.
 8. Review Terraform, configure remote state and environment values, then plan in a
    controlled account. Never apply blindly.
@@ -134,12 +217,14 @@ real HTTP outcome; they do not confirm booking behaviour.
 
 ## Next recommended steps
 
-1. Implement the booking engine using [docs/HUMAN_IMPLEMENTATION.md](docs/HUMAN_IMPLEMENTATION.md).
-2. Once a real success contract exists, add a frontend E2E test for success, conflict, and
+1. Review the TypeORM data source and guarded migration runner, then approve the migration
+   compatibility policy.
+2. Implement the booking engine using [docs/HUMAN_IMPLEMENTATION.md](docs/HUMAN_IMPLEMENTATION.md).
+3. Once a real success contract exists, add a frontend E2E test for success, conflict, and
    idempotent replay states.
-3. Run a visual and accessibility review in a connected desktop browser.
-4. Rebuild the frontend container after UI changes if using the Compose profile.
-5. Add real benchmark results only after a booking implementation exists, with environment
+4. Run a visual and accessibility review in a connected desktop browser.
+5. Rebuild the frontend container after UI changes if using the Compose profile.
+6. Add real benchmark results only after a booking implementation exists, with environment
    and limitations recorded.
 
 ## Related records

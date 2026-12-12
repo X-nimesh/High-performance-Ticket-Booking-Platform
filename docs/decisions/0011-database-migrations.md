@@ -7,37 +7,45 @@
 
 ## Context
 
-The booking schema does not exist yet, and the deployment workflow must not invent a
-migration tool or a destructive migration policy. Rolling ECS deployments create a window
-where old and new application versions may run against the same database. Schema changes
-must therefore be compatible with both versions or be sequenced explicitly.
+The booking schema does not exist yet. Rolling ECS deployments create a window where old
+and new application versions may run against the same database, so schema changes must be
+compatible with both versions or be sequenced explicitly. Nimesh selected TypeORM as the
+migration runner; the schema and compatibility policy remain human-owned.
 
 ## Requirements
 
 - No destructive or contract migration without explicit human approval.
-- No migration tool, compatibility strategy, or rollback policy chosen by AI.
+- TypeORM is the selected migration tool. AI may scaffold its data source and guarded
+  runner; the compatibility strategy, approval, and rollback policy remain human-owned.
 - Migrations must be idempotent enough to survive a retried workflow.
-- The pipeline must fail closed when no runner is configured.
+- The pipeline must fail closed unless explicitly approved.
 - Expand/contract sequencing must be documented before first production use.
 - Rollback must not depend on reversing an unsafe schema change.
 - Migration credentials and database connections must not be printed.
 
 ## Alternatives considered
 
-1. **node-pg-migrate with SQL/TS migrations and an expand/contract process.**
-   Lightweight and fits the Node stack; requires a compatibility discipline.
-2. **Prisma Migrate.** Strong schema workflow, but couples the domain model to Prisma and
+1. **TypeORM migrations (selected by Nimesh, 2026-12-12).** Keeps database access and
+   migration tooling in the existing NestJS/TypeScript stack; still requires explicit
+   compatibility discipline and review of generated SQL.
+2. **node-pg-migrate with SQL/TS migrations and an expand/contract process.**
+   Lightweight and fits the Node stack; requires a separate migration convention.
+3. **Prisma Migrate.** Strong schema workflow, but couples the domain model to Prisma and
    may generate destructive changes.
-3. **Flyway.** Mature SQL migration runner; adds a JVM/CLI dependency in CI.
-4. **Manual SQL run by an operator.** Maximum control, minimum repeatability.
-5. **Automatic schema sync.** Rejected: unsafe for production and can drop data.
+4. **Flyway.** Mature SQL migration runner; adds a JVM/CLI dependency in CI.
+5. **Manual SQL run by an operator.** Maximum control, minimum repeatability.
+6. **Automatic schema sync.** Rejected: unsafe for production and can drop data.
 
 ## Position of the AI-generated scaffold
 
-- No schema or migration files are declared.
+- A TypeORM `DataSource` is configured for the Nest runtime and the TypeORM CLI.
+- Runtime `synchronize` and `migrationsRun` are both disabled. Migrations are explicit.
+- No inventory or booking entity or migration is declared.
 - `scripts/migrate.sh` requires `ALLOW_DB_MIGRATIONS=true`, requires
-  `MIGRATION_KIND=expand`, requires `DATABASE_URL`, then intentionally exits non-zero
-  because no runner is configured. It contains a `#nimesh_here` marker.
+  `MIGRATION_KIND=expand`, requires `DATABASE_URL`, and then invokes the TypeORM runner.
+  It contains a `#nimesh_here` marker for the remaining compatibility/approval policy.
+- `migration:show` and the guarded runner were validated locally. They created only the
+  `typeorm_migrations` bookkeeping table; no domain schema exists.
 - The deployment workflow runs migrations only when manually requested, resolves
   credentials from Secrets Manager, and never runs contract/destructive migrations.
 - The ECS circuit breaker can roll back application code, but it cannot undo a schema
@@ -45,20 +53,24 @@ must therefore be compatible with both versions or be sequenced explicitly.
 
 ## Decision (reserved for Nimesh)
 
-**Reserved.** Nimesh must choose the migration tool, compatibility strategy, approval
-process, and rollback policy.
+**Tool selected:** TypeORM, on Nimesh's request (2026-12-12).
+
+**Reserved:** expand/contract compatibility strategy, migration approval process, drift
+detection, and rollback policy.
 
 ## Rationale (reserved for Nimesh)
 
-**Reserved.** Record how expand/contract will be sequenced, how migrations are tested,
-and which changes are forbidden during a rolling deployment.
+**Reserved.** Record how expand/contract will be sequenced, how migrations are tested, and
+which changes are forbidden during a rolling deployment.
 
 ## Consequences
 
-- Deployments with `run_migrations=true` fail until the runner is implemented.
+- Deployments with `run_migrations=true` now invoke a real TypeORM runner, but there are
+  no domain migrations to apply.
 - A failed migration does not automatically roll back the database.
 - The first schema migration must be reviewed against the booking transaction design.
-- Migration history and drift detection remain unverified.
+- Migration history exists locally; drift detection and production migration execution
+  remain unverified.
 
 ## References
 

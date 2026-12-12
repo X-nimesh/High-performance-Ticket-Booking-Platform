@@ -1,5 +1,5 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
-import type { CreateBookingDto } from './create-booking.dto';
+import type { CreateBookingDto } from './dto/create-booking.dto';
 
 /**
  * Booking engine shell.

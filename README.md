@@ -17,6 +17,7 @@ booking engine.
 - NestJS 11 + Fastify 5
 - React 19 + Vite
 - PostgreSQL 16
+- TypeORM (runtime DataSource and guarded migrations)
 - pnpm workspaces
 - Grafana k6
 - Prometheus, Grafana, OpenTelemetry
@@ -37,6 +38,29 @@ PROGRESS.md                  Running progress and verification log
 HANDOFF.md                   Handoff context for the next AI agent or reviewer
 ```
 
+### API source layout
+
+Feature code lives under `apps/api/src/modules`; cross-cutting infrastructure stays at
+the `src` root so the module tree stays easy to scan.
+
+```text
+apps/api/src/
+├── modules/
+│   ├── bookings/            Booking transport shell and human-owned booking boundary
+│   └── health/              Liveness and database-backed readiness
+├── config/                  Environment configuration
+├── database/                TypeORM DataSource, pool wrapper, migrations, shared entities
+├── observability/           Pino, Prometheus, OpenTelemetry, business metric interfaces
+├── reliability/             Timeout, backpressure, and rate-limit hooks
+├── app.module.ts
+├── configure-application.ts
+└── main.ts
+```
+
+Add new domains such as `users` under `modules/` once their human-owned schema and
+contract exist. Do not put shared infrastructure inside a feature module. See
+[apps/api/src/modules/README.md](apps/api/src/modules/README.md) for the module rules.
+
 ## Quick start (no Docker required for the API except PostgreSQL)
 
 ```bash
@@ -53,11 +77,28 @@ pnpm dev
 
 If PostgreSQL is not on `localhost:5432`, edit `DATABASE_URL` in `.env`.
 
+TypeORM is configured but does not run migrations at API startup. The inventory and
+booking schema is still human-owned. After a migration is reviewed and approved, run it
+through the guarded runner:
+
+```bash
+ALLOW_DB_MIGRATIONS=true MIGRATION_KIND=expand \
+  DATABASE_URL=postgresql://booking:booking_local_only@localhost:5432/booking \
+  pnpm migrate
+```
+
+`pnpm --filter @techkraft/api migration:show` reports pending migrations. TypeORM
+auto-discovers `*.entity.ts` files; `*.model.ts` files must be registered explicitly. See
+[apps/api/src/database/migrations/README.md](apps/api/src/database/migrations/README.md).
+
 ## Frontend console
 
 The React app at `http://localhost:5173` is a working console, not a mock booking flow:
 
 - Live readiness panel backed by `/api/health/ready` (30-second refresh).
+- Browser-session customer step that captures name and email before the booking form.
+  Details are stored in `sessionStorage` and sent in the booking payload; they are not
+  authentication and are not persisted by the API.
 - Booking form for event ID, ticket type ID, quantity, and an idempotency key.
 - Real request/response inspector with status, latency, request ID, body, and payload.
 - Session-only attempt history.

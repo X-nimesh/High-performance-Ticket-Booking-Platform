@@ -95,7 +95,7 @@ export default function App() {
                 <span className="path-index">01</span>
                 <div>
                   <strong>Browser</strong>
-                  <p>Transport validation, idempotency key, request ID.</p>
+                  <p>Customer session, transport validation, idempotency key, request ID.</p>
                 </div>
               </li>
               <li>

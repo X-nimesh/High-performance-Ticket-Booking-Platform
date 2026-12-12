@@ -51,8 +51,8 @@ These are recorded for Nimesh's evaluation; the scaffold selects none.
 - The booking endpoint, DTO, module, and service shell compile.
 - `BookingsService.createBooking` contains `#nimesh_here` markers and throws
   `NotImplementedException`.
-- `DatabaseService` exposes the pool and a raw client path so Nimesh can write the
-  transaction explicitly.
+- `DatabaseService` exposes the TypeORM `DataSource` and supports explicit
+  `createQueryRunner()` transactions so Nimesh can write the boundary explicitly.
 - Business counters exist but no AI-owned code increments them.
 - No inventory schema, allocation algorithm, isolation level, or retry policy is
   implemented.
@@ -90,7 +90,7 @@ At minimum, the implementation should provide:
 
 ## References
 
-- `apps/api/src/bookings/bookings.service.ts`
+- `apps/api/src/modules/bookings/bookings.service.ts`
 - `apps/api/src/database/database.module.ts`
 - [Runbook: inventory consistency](../runbooks/inventory-consistency.md)
 - [Human implementation guide](../HUMAN_IMPLEMENTATION.md)

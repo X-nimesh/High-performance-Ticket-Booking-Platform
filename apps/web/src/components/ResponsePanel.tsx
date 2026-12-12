@@ -173,7 +173,7 @@ export function ResponsePanel({ attempt }: { attempt: BookingAttempt | null }) {
           <p>
             The UI is complete, but the server-side transaction is reserved. Nimesh owns the schema,
             locking, idempotency, and inventory mutation in{' '}
-            <code>apps/api/src/bookings/bookings.service.ts</code>.
+            <code>apps/api/src/modules/bookings/bookings.service.ts</code>.
           </p>
         </div>
       ) : null}

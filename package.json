@@ -19,6 +19,7 @@
     "test:integration": "pnpm --filter @techkraft/api test:integration",
     "monitoring:up": "bash scripts/monitoring-up.sh",
     "monitoring:down": "docker compose --profile app --profile monitoring --profile multi down",
+    "migrate": "bash scripts/migrate.sh",
     "load:single": "bash scripts/run-load.sh single",
     "load:multi": "bash scripts/run-load.sh multi",
     "load:dashboard": "bash scripts/load-dashboard.sh"
