@@ -103,6 +103,10 @@ See [aws-proposed.md](aws-proposed.md). The Terraform is a proposal only: it has
 planned against an account or deployed. Availability is not guaranteed by the architecture
 document.
 
+A separate `infra/terraform/environments/free-account` sandbox exists for a low-cost
+single-EC2 demo with Docker and an optional budget alert. It is not the production
+topology, has no managed database/TLS/backups/HA, and is not guaranteed to be zero-cost.
+
 ## Assumptions and non-goals
 
 - No microservices, Kafka, Kubernetes, Redis, WebSockets, or external payment provider.

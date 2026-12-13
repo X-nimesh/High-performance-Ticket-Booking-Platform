@@ -9,23 +9,41 @@ the assignment scaffold.
 terraform fmt -recursive infra/terraform
 terraform -chdir=infra/terraform/environments/production init -backend=false
 terraform -chdir=infra/terraform/environments/production validate
+terraform -chdir=infra/terraform/environments/free-account init -backend=false
+terraform -chdir=infra/terraform/environments/free-account validate
 ```
 
-Local result: format applied, init installed `hashicorp/aws` 5.x, and validate
-succeeded. No plan or apply was run. No AWS resources were created. Terraform provider
-schema validation is not proof that the architecture works under traffic.
+Local result: format applied, init installed `hashicorp/aws` 5.x, and both environments
+validated. No plan or apply was run. No AWS resources were created. Terraform provider
+schema validation is not proof that the architecture works under traffic or that the
+sandbox stays within a free-tier allowance.
 
 ## Layout
 
 ```text
-modules/networking   VPC, subnets, NAT, security groups
-modules/ecr          Immutable image repository, scan on push
-modules/rds          Private Multi-AZ-capable PostgreSQL, Secrets Manager password
-modules/iam          GitHub OIDC deploy role, ECS execution role, app task role
-modules/ecs          ALB, Fargate service, logs, autoscaling
-modules/frontend     Private S3, CloudFront OAC
-environments/production Root composition and variables
+modules/networking        VPC, subnets, NAT, security groups
+modules/ecr               Immutable image repository, scan on push
+modules/rds               Private Multi-AZ-capable PostgreSQL, Secrets Manager password
+modules/iam               GitHub OIDC deploy role, ECS execution role, app task role
+modules/ecs               ALB, Fargate service, logs, autoscaling
+modules/frontend          Private S3, CloudFront OAC
+environments/production   Full assignment proposal
+environments/free-account Single-EC2 cost-aware sandbox (not production)
 ```
+
+## Free-account sandbox
+
+`environments/free-account` is a separate, intentionally minimal sandbox for an AWS
+account with free-tier constraints. It creates one public subnet, one EC2 instance, an
+SSM-enabled instance role, Docker bootstrap user data, and an optional AWS Budget alert.
+
+It does **not** include ALB, NAT Gateway, ECS Fargate, RDS, CloudFront, or S3. That keeps
+the resource surface smaller, but it is not the assignment's production architecture and
+it is **not a guarantee of zero cost**. Free-tier eligibility depends on the account,
+region, and time since account creation. The API, web, and PostgreSQL are expected to run
+through a Docker Compose file on the instance.
+
+See [`environments/free-account/README.md`](environments/free-account/README.md).
 
 ## Usage (human review required)
 
@@ -64,3 +82,5 @@ locking (or an approved alternative) before shared use. Never commit state or
 - RDS is Multi-AZ capable but sizing and recovery objectives are unresolved.
 - No Prometheus/Grafana/OpenTelemetry stack.
 - No canary/blue-green deployment or failover automation.
+- The free-account sandbox has no managed database, TLS, backups, WAF, or high
+  availability. It is not a production substitute.

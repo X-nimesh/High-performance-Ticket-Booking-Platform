@@ -185,6 +185,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:integration    # requires PostgreSQL
+pnpm test:double-booking # requires the API and Docker Compose PostgreSQL
 pnpm migrate             # requires explicit guard values
 ```
 

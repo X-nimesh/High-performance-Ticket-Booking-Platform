@@ -7,30 +7,31 @@
 
 ## Current snapshot
 
-| Area                            | State                                                           |
-| ------------------------------- | --------------------------------------------------------------- |
-| Monorepo and tooling            | Working                                                         |
-| NestJS/Fastify API              | Working local API                                               |
-| React/Vite frontend             | Working console focused on booking                              |
-| Browser session                 | Name, email, and session ID in `localStorage`                   |
-| Users API                       | `POST /api/users/session` upserts by session ID                 |
-| Event catalogue                 | `GET /api/events` returns events with nested ticket types       |
-| Swagger                         | `/api/docs` and `/api/docs-json` served by `@nestjs/swagger`    |
-| PostgreSQL schema               | Users, events, ticket types, and bookings tables exist          |
-| TypeORM migrations              | Initial migration applied locally                               |
-| Entity compatibility            | Re-exports keep the split event/ticket entities compiling       |
-| Demo seed data                  | Guarded local events/ticket types via `pnpm seed`               |
-| Booking endpoint                | `POST /api/bookings` implemented with transaction and row lock  |
-| Booking history                 | `GET /api/bookings?sessionId=...` scoped to the browser session |
-| Idempotency                     | Unique key; same-payload replay returns the existing booking    |
-| Double-booking prevention       | Covered by a concurrent last-seat integration test              |
-| Integration tests               | 15 passed, 1 suite                                              |
-| Unit tests                      | 4 suites, 8 tests passed                                        |
-| Observability/reliability stack | Removed; one console request-duration line remains              |
-| Lint                            | Blocked on four unused imports in user-owned `base.entity.ts`   |
-| Frontend E2E                    | Not run; no desktop browser was connected                       |
-| Terraform                       | Proposed scaffold; not planned or applied                       |
-| AWS deployment                  | None                                                            |
+| Area                            | State                                                              |
+| ------------------------------- | ------------------------------------------------------------------ |
+| Monorepo and tooling            | Working                                                            |
+| NestJS/Fastify API              | Working local API                                                  |
+| React/Vite frontend             | Working console focused on booking                                 |
+| Browser session                 | Name, email, and session ID in `localStorage`                      |
+| Users API                       | `POST /api/users/session` upserts by session ID                    |
+| Event catalogue                 | `GET /api/events` returns events with nested ticket types          |
+| Swagger                         | `/api/docs` and `/api/docs-json` served by `@nestjs/swagger`       |
+| PostgreSQL schema               | Users, events, ticket types, and bookings tables exist             |
+| TypeORM migrations              | Initial migration applied locally                                  |
+| Entity compatibility            | Re-exports keep the split event/ticket entities compiling          |
+| Demo seed data                  | Guarded local events/ticket types via `pnpm seed`                  |
+| Booking endpoint                | `POST /api/bookings` implemented with transaction and row lock     |
+| Booking history                 | `GET /api/bookings?sessionId=...` scoped to the browser session    |
+| Idempotency                     | Unique key; same-payload replay returns the existing booking       |
+| Double-booking prevention       | Covered by integration tests and a standalone local script         |
+| Integration tests               | 15 passed, 1 suite                                                 |
+| Local double-booking script     | `pnpm test:double-booking`; 2/1 and 10/1 concurrency checks pass   |
+| Unit tests                      | 4 suites, 8 tests passed                                           |
+| Observability/reliability stack | Removed; one console request-duration line remains                 |
+| Lint                            | Passing; API and web                                               |
+| Frontend E2E                    | Not run; no desktop browser was connected                          |
+| Terraform                       | Production proposal + free-account sandbox; validated, not applied |
+| AWS deployment                  | None                                                               |
 
 ## Completed
 
@@ -106,6 +107,14 @@
 - Removed the request-lifecycle, ownership, and boundary long-form sections from the
   frontend; the relevant explanation now lives in the README and documentation.
 - Updated Swagger metadata for the booking endpoints.
+- Added `scripts/test-double-booking.sh` and `pnpm test:double-booking` for a standalone
+  local concurrency check against the running API and PostgreSQL.
+- Removed the stale `501`/ownership copy from the response panel.
+- Added `infra/terraform/environments/free-account`, a separate single-EC2 cost-aware
+  sandbox with Docker bootstrap, SSM access, and an optional AWS Budget alert.
+- The free-account sandbox intentionally excludes ALB, NAT Gateway, ECS Fargate, RDS,
+  CloudFront, and S3. It is not the production architecture and is not guaranteed to be
+  zero-cost.
 
 ## Verification record
 
@@ -120,12 +129,19 @@
 | `pnpm test:integration`                              | Passed; 15 tests in 1 suite                                            |
 | Last-seat concurrency test                           | One `201`, one `409`, `available_seats = 0`, one booking row           |
 | Concurrent same-key idempotency test                 | Two `201`, same booking ID, one replay, `available_seats = 0`, one row |
+| `pnpm test:double-booking` (2 requests / 1 seat)     | One `201`, one `409`, 0 remaining, 1 booking row                       |
+| `REQUESTS=10 TOTAL_SEATS=1 pnpm test:double-booking` | One `201`, nine `409`, 0 remaining, 1 booking row                      |
+| Temporary script data cleanup                        | Verified 0 test events, ticket types, users, or bookings remain        |
 | `POST /api/bookings` against Docker API              | `201`; booking created, inventory decremented, idempotency key stored  |
 | `GET /api/bookings?sessionId=...` against Docker API | `200`; session booking returned with event/ticket names                |
 | `GET /api/docs` and `GET /api/docs-json`             | `200`; bookings paths and `sessionId` query parameter present          |
 | Vite `/` and proxied `/api/events`                   | `200`                                                                  |
 | Targeted ESLint on AI-touched API and web files      | Passed                                                                 |
-| `pnpm lint`                                          | Failed: 4 unused imports in user-owned `base.entity.ts`                |
+| `pnpm lint`                                          | Passed; API and web (user-owned `base.entity.ts` cleanup landed)       |
+| `terraform fmt -check -recursive infra/terraform`    | Passed                                                                 |
+| `terraform validate` (production)                    | Passed; no plan or apply                                               |
+| `terraform validate` (free-account)                  | Passed; no plan or apply                                               |
+| `bash -n` on free-account `user-data.sh`             | Passed; not executed on an instance                                    |
 
 The manual Docker booking performed during verification was removed afterwards, and the
 demo ticket inventory was restored. The integration suite creates and removes its own test
@@ -154,11 +170,10 @@ event, ticket types, users, and bookings.
    the entity move is complete.
 6. Add a browser E2E test for the `localStorage` session flow, event selectors, booking
    success, conflict, and server booking list.
-7. Remove the four unused imports from the user-owned `//no-ai` `base.entity.ts` if that
-   file is ready to change.
-8. Decide the migration compatibility, approval, canary, and rollback policy.
-9. Review Terraform and plan it in a controlled account before any apply.
-10. Configure GitHub environments/OIDC and run the deployment workflows.
+7. Decide the migration compatibility, approval, canary, and rollback policy.
+8. Review the production Terraform and free-account sandbox, check free-tier eligibility and
+   cost, and plan in a controlled account before any apply.
+9. Configure GitHub environments/OIDC and run the deployment workflows.
 
 ## Related records
 

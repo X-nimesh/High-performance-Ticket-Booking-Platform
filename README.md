@@ -18,7 +18,8 @@ session-scoped booking history. It is still a local scaffold, not a production d
 - TypeORM migrations
 - pnpm workspaces
 - Docker Compose for local development
-- Terraform scaffold for a proposed AWS deployment
+- Terraform scaffold for a proposed AWS deployment, plus a separate cost-aware
+  free-account sandbox
 
 The runtime is deliberately small: there is no Prometheus, Grafana, OpenTelemetry, Pino,
 rate limiter, or backpressure layer. The API prints one console line per request with the
@@ -33,6 +34,7 @@ docs                     Architecture, performance, decisions, deployment, AI us
 infra/terraform          Proposed AWS infrastructure (not applied)
 scripts/migrate.sh       Guarded TypeORM migration runner
 scripts/seed.sh          Guarded local/demo data seeder
+scripts/test-double-booking.sh  Local concurrent-booking check
 docker-compose.yml       PostgreSQL, API, and frontend
 ```
 
@@ -51,6 +53,8 @@ API feature code lives under `apps/api/src/modules`. Shared database code stays 
 - `GET /api/bookings?sessionId=...` — returns up to 20 bookings for that browser session.
 - `GET /api/docs` — Swagger UI; `/api/docs-json` serves the document.
 - `pnpm seed` — inserts guarded local demo events and ticket types; no bookings.
+- `pnpm test:double-booking` — creates a temporary one-seat ticket type, fires concurrent
+  booking requests, checks that inventory is not oversold, and removes the test rows.
 - The React console saves name, email, and a generated session ID in `localStorage`,
   upserts them through the users endpoint, and sends the customer object with booking
   requests.
@@ -86,6 +90,32 @@ The HTTP boundary is `bookings.controller.ts`. The schema is in
 
 See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for the transaction scope, lock scope,
 concurrency test, and the explicit list of things that were **not** measured.
+
+## Local double-booking check
+
+With the API and Docker Compose PostgreSQL running:
+
+```bash
+pnpm test:double-booking
+```
+
+The default creates one seat and sends two concurrent booking requests. It expects exactly
+one `201`, one `409`, zero remaining seats, and one booking row. A stronger local check:
+
+```bash
+REQUESTS=10 TOTAL_SEATS=1 pnpm test:double-booking
+```
+
+The script creates its own event, ticket type, users, and bookings, then removes them on
+exit. Set `KEEP_TEST_DATA=true` to keep the temporary rows for inspection. Override
+`BASE_URL` if the API is not on `http://127.0.0.1:3000`.
+
+Actual local results:
+
+- 2 requests / 1 seat: 1 confirmed, 1 conflict, 0 remaining, 1 booking row.
+- 10 requests / 1 seat: 1 confirmed, 9 conflicts, 0 remaining, 1 booking row.
+
+These are local correctness checks, not production traffic or capacity evidence.
 
 ## Request lifecycle
 
@@ -200,6 +230,20 @@ After changing a lockfile or `package.json`, rebuild with `--build` and restart:
 docker compose --profile app up -d --build
 ```
 
+## Terraform
+
+- `infra/terraform/environments/production` — the full assignment proposal (VPC, ALB,
+  ECS Fargate, ECR, RDS, S3/CloudFront, IAM, Secrets Manager, CloudWatch). Plan/validate
+  only; never applied.
+- `infra/terraform/environments/free-account` — a separate single-EC2 sandbox with Docker
+  bootstrap and an optional AWS Budget. It has no ALB, NAT, ECS, RDS, or CloudFront and is
+  **not a guarantee of zero cost**.
+
+See [`infra/terraform/README.md`](infra/terraform/README.md) and the
+[`free-account` README](infra/terraform/environments/free-account/README.md). Both
+environments validated with `terraform fmt` and `terraform validate`; neither was planned
+or applied.
+
 ## Commands
 
 ```bash
@@ -211,6 +255,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:integration    # requires PostgreSQL
+pnpm test:double-booking # requires the API and Docker Compose PostgreSQL
 pnpm migrate             # requires the explicit guard values
 pnpm seed                # requires ALLOW_DB_SEED=true and DATABASE_URL
 ```
@@ -253,13 +298,16 @@ including `remainingSeats` and whether the request was replayed.
 
 ## Known local limitations
 
-- `pnpm lint` still reports four unused imports in the user-owned `//no-ai`
-  `apps/api/src/database/entities/base.entity.ts`. That file was not edited.
 - The schema still uses an integer `bookings.unit_price`; the service stores minor units.
   Changing the column type is a separate human-owned migration decision.
 - No browser E2E test was run in this pass because no desktop browser was connected to the
   session.
-- Terraform has not been planned or applied. No AWS resources exist.
+- `pnpm test:double-booking` expects the API to be reachable and PostgreSQL to be running
+  through the Docker Compose `postgres` service. It is a local correctness check, not a
+  load test.
+- Terraform has not been planned or applied. No AWS resources exist. The free-account
+  sandbox avoids ALB/NAT/ECS/RDS/CloudFront but is still not guaranteed to be zero-cost;
+  free-tier eligibility depends on the account, region, and time.
 - No GitHub Actions run, benchmark, deployment, or production-readiness evidence exists.
 
 ## Documentation

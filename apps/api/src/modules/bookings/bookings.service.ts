@@ -115,7 +115,6 @@ export class BookingsService {
       await queryRunner.startTransaction();
       // #nimesh_here
       // The booking transaction and row-level lock live here. Payment behaviour,
-      // business metrics, and production isolation/sizing decisions are still separate.
       const ticketType = await queryRunner.manager.findOne(TicketTypeEntity, {
         where: { id: request.ticketTypeId },
         lock: { mode: 'pessimistic_write' },

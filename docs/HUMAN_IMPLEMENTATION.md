@@ -109,6 +109,18 @@ The current integration tests cover:
 - two concurrent requests with the same idempotency key: both `201`, same booking ID, one
   replay, zero remaining seats, and one booking row.
 
+The standalone local check exercises the running API and Docker Compose PostgreSQL:
+
+```bash
+pnpm test:double-booking
+REQUESTS=10 TOTAL_SEATS=1 pnpm test:double-booking
+```
+
+It creates a temporary event and ticket type, fires concurrent requests, asserts the
+success/conflict counts and final inventory, and removes its rows on exit. It is a
+correctness check, not a load test. `REQUESTS` is capped at 20; `KEEP_TEST_DATA=true` keeps
+the temporary rows for inspection.
+
 Still needed for a production claim:
 
 - crash/restart test showing no partial booking;
@@ -184,6 +196,9 @@ the same table mapping. Remove the shims when the entity move is completed.
 - Create the GitHub `production` environment with required reviewers.
 - Run `terraform plan` in a controlled account before any apply.
 - Never claim the architecture guarantees a specific availability figure.
+- `infra/terraform/environments/free-account` is a separate single-EC2 sandbox, not the
+  production architecture. It avoids ALB/NAT/ECS/RDS/CloudFront but is not guaranteed to
+  be zero-cost. Review the budget alert and free-tier status before applying.
 
 ## Acceptance checklist
 
@@ -193,6 +208,7 @@ the same table mapping. Remove the shims when the entity move is completed.
 - [x] Same-key/different-payload conflict returns `409`.
 - [x] Session-scoped booking history is available.
 - [x] Integration/concurrency tests run locally against PostgreSQL.
+- [x] Standalone `pnpm test:double-booking` check passes for 2/1 and 10/1 requests.
 - [ ] Schema and constraints reviewed.
 - [ ] Money representation and status values approved.
 - [ ] Event catalogue visibility, filtering, ordering, and response fields reviewed.

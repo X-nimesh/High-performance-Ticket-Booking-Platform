@@ -124,6 +124,29 @@ This is a scaffold. It has not been planned against an account or applied. Sizin
 capacity, recovery targets, migration policy, canary strategy, approval, and rollback
 policy remain human decisions.
 
+### Free-account sandbox
+
+`infra/terraform/environments/free-account` is a separate, intentionally minimal sandbox
+for an AWS account with free-tier constraints. It creates one public subnet, one EC2
+instance, an SSM-enabled instance role, Docker bootstrap user data, and an optional AWS
+Budget alert. It does not create an ALB, NAT Gateway, ECS Fargate, RDS, CloudFront, or S3.
+
+This is **not** the production architecture and **not a guarantee of zero cost**.
+Free-tier eligibility depends on the account, region, and time since account creation.
+The API, web, and PostgreSQL are expected to run through a Docker Compose file on the
+instance. The sandbox has no managed database, TLS, backups, WAF, or high availability.
+
+```bash
+cd infra/terraform/environments/free-account
+cp terraform.tfvars.example terraform.tfvars
+terraform init -backend=false
+terraform validate
+terraform plan
+```
+
+Do not apply until the plan, security groups, budget, and free-tier status have been
+reviewed. No plan or apply was run while creating the sandbox.
+
 Swagger is served by the API at `/api/docs`. If the ALB forwards that path, the docs are
 reachable in the deployed environment. Decide whether to keep, protect, or disable the docs
 route before exposing the service publicly; this repository does not make that decision.

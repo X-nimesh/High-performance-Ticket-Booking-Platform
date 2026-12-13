@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars and adjust. Never commit terraform.tfvars, state, or secrets.
+
+project_name = "techkraft-booking-sandbox"
+aws_region   = "us-east-1"
+
+# Free-tier eligibility is account/region/time dependent. This is a low-cost sandbox,
+# not a guarantee of $0.
+instance_type    = "t3.micro"
+root_volume_size = 20
+
+# SSM is enabled through the instance role. SSH is optional and disabled by default.
+key_name = ""
+ssh_cidr = ""
+
+# Restrict this if the sandbox is shared.
+http_cidr = "0.0.0.0/0"
+
+# Optional cost visibility. A budget alerts; it does not cap spend.
+enable_budget             = true
+monthly_budget_usd        = 5
+budget_notification_email = ""

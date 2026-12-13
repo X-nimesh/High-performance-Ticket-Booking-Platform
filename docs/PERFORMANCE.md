@@ -55,6 +55,33 @@ response is marked as a replay, inventory ends at `0`, and only one booking row 
 The full integration suite passed locally: 15 tests across 1 suite. This is local
 correctness evidence, not proof of production capacity.
 
+## Standalone local check
+
+`scripts/test-double-booking.sh` exercises the running API and PostgreSQL without going
+through Jest. It creates a temporary event and ticket type, fires concurrent requests, and
+asserts:
+
+- exactly `TOTAL_SEATS` requests return `201`;
+- the remaining requests return `409`;
+- `available_seats` ends at `0`;
+- exactly `TOTAL_SEATS` booking rows exist;
+- the temporary event, ticket type, users, and bookings are removed on exit.
+
+Run it from the repository root with the API and Docker Compose PostgreSQL running:
+
+```bash
+pnpm test:double-booking
+REQUESTS=10 TOTAL_SEATS=1 pnpm test:double-booking
+```
+
+Actual local results:
+
+- 2 requests / 1 seat: 1 confirmed, 1 conflict, 0 remaining, 1 booking row.
+- 10 requests / 1 seat: 1 confirmed, 9 conflicts, 0 remaining, 1 booking row.
+
+`REQUESTS` is capped at 20. `KEEP_TEST_DATA=true` keeps the temporary rows for inspection.
+`BASE_URL` overrides the API origin. This is a correctness check, not a load test.
+
 ## Not measured
 
 - No throughput, latency percentile, or load-test result.
