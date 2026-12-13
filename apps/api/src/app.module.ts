@@ -7,6 +7,7 @@ import { buildDataSourceOptions } from './database/typeorm-options';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { HealthModule } from './modules/health/health.module';
 import { UsersModule } from './modules/users/users.module';
+import { EventsModule } from './modules/events/events.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { UsersModule } from './modules/users/users.module';
     HealthModule,
     UsersModule,
     BookingsModule,
+    EventsModule,
   ],
 })
 export class AppModule {}

@@ -6,22 +6,45 @@
 pnpm install
 cp .env.example .env
 docker compose --profile app up -d postgres
+set -a; source .env; set +a
 ALLOW_DB_MIGRATIONS=true MIGRATION_KIND=expand pnpm migrate
+ALLOW_DB_SEED=true pnpm seed
 pnpm dev
 ```
 
 - Frontend: `http://localhost:5173`
 - API: `http://localhost:3000`
+- Swagger UI: `http://localhost:3000/api/docs`
+- Event catalogue: `http://localhost:3000/api/events`
+- Session bookings: `http://localhost:3000/api/bookings?sessionId=...`
 - PostgreSQL: `localhost:5432`
 
-Run the whole local stack in containers:
+The frontend event and ticket-type selectors use `GET /api/events`. Run the guarded seeder
+before expecting demo options; the seeded rows are local fixtures, not real inventory or
+pricing. Bookings are written through `POST /api/bookings` in a transaction that locks the
+selected ticket type row. The session ID is not authentication.
+
+Run the whole local stack in containers with live reload:
 
 ```bash
-docker compose --profile app up -d --build
+pnpm dev:docker
 ```
 
-- Frontend: `http://localhost:8080`
+or:
+
+```bash
+docker compose --profile app up --build
+```
+
+The containers bind-mount the repository for Nest watch mode and Vite HMR. Dependency
+directories are kept in named volumes so the container uses Linux packages rather than the
+host's `node_modules`. After changing `package.json` or the lockfile, rebuild or restart the
+affected services so the container reinstalls packages into its named volume.
+
+- Frontend: `http://localhost:5173`
 - API: `http://localhost:3000`
+- Swagger UI: `http://localhost:3000/api/docs`
+- Event catalogue: `http://localhost:3000/api/events`
 - Readiness: `http://localhost:3000/api/health/ready`
 
 The normal workflow does not require any monitoring stack. The API prints one console line
@@ -51,11 +74,28 @@ pnpm --filter @techkraft/api migration:show
 `scripts/migrate.sh` refuses to run without both guard values. It only permits expand
 migrations. Contract/destructive changes need a separate human-approved plan.
 
+## Demo seed data
+
+`pnpm seed` runs `apps/api/src/database/seeds/seed.ts` through a small TypeORM
+`DataSource`. TypeORM does not provide a built-in seed command, so the script uses
+parameterised SQL rather than relying on the application entity graph.
+
+```bash
+set -a; source .env; set +a
+ALLOW_DB_SEED=true pnpm seed
+```
+
+The seeder inserts two local demo events and three ticket types with fixed UUIDs. It is
+idempotent and does not seed bookings. Re-running it updates event/ticket descriptions and
+prices but deliberately leaves `total_seats` and `available_seats` unchanged. These rows
+are local fixtures, not real inventory or pricing data. Do not run the seeder against a
+production database.
+
 ## CI
 
 - `.github/workflows/pr.yml` installs from the lockfile, lints, type-checks, runs unit
-  tests, applies migrations, runs PostgreSQL integration tests, builds both apps, and
-  validates Terraform.
+  tests, applies migrations, runs PostgreSQL integration tests (including the concurrent
+  last-seat booking test), builds both apps, and validates Terraform.
 - `.github/workflows/container.yml` builds and scans the API image.
 - `.github/workflows/deploy.yml` is manual only. It uses GitHub OIDC, publishes an
   immutable image, optionally runs expand-compatible migrations, updates the ECS task
@@ -83,6 +123,10 @@ None of the workflows has been executed in GitHub. No production deployment exis
 This is a scaffold. It has not been planned against an account or applied. Sizing,
 capacity, recovery targets, migration policy, canary strategy, approval, and rollback
 policy remain human decisions.
+
+Swagger is served by the API at `/api/docs`. If the ALB forwards that path, the docs are
+reachable in the deployed environment. Decide whether to keep, protect, or disable the docs
+route before exposing the service publicly; this repository does not make that decision.
 
 ```bash
 terraform -chdir=infra/terraform/environments/production init -backend=false

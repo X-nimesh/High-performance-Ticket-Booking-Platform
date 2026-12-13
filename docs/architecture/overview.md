@@ -16,22 +16,29 @@ flowchart LR
 
 ## Runtime boundaries
 
-- **AI-owned:** HTTP transport, DTO validation, browser-session endpoint, readiness and
-  liveness, database connection wrapper, React console, Docker/Compose, Terraform, CI
-  workflows.
-- **Human-owned (Nimesh):** booking schema decisions, transaction boundary, inventory
-  mutation, concurrency control, isolation level, idempotency semantics, retries inside the
-  transaction, payment behaviour, correctness tests, and production decisions.
+- **AI-generated with Nimesh's explicit request:** HTTP transport, DTO validation,
+  browser-session endpoint, event read endpoint, readiness and liveness, database
+  connection wrapper, Swagger documentation, React console, Docker/Compose, Terraform, CI
+  workflows, and the local booking transaction.
+- **Still human-owned (Nimesh):** production booking schema/index/isolation/retry policy,
+  payment behaviour, migration compatibility, approval/canary/rollback policy, event
+  visibility/filtering policy, production capacity, and AWS deployment decisions.
 
-The API exposes `POST /api/bookings` as a compiling contract that throws
-`NotImplementedException`. The UI shows the real `501`; it does not fake success.
+`POST /api/bookings` opens a TypeORM transaction, locks the selected ticket type row with
+`pessimistic_write`, checks inventory, decrements seats, inserts the booking, and commits.
+`GET /api/bookings?sessionId=...` returns the session's recent bookings. The UI shows the
+actual server response and does not fake success.
+
+The `#nimesh_here` markers remain in the booking service/controller and event read path for
+future human review. The canonical `//no-ai` entity and migration files were not edited.
 
 ## API source layout
 
 ```text
 apps/api/src/
 ├── modules/
-│   ├── bookings/       Booking transport shell and reserved transaction
+│   ├── bookings/       Booking transaction, row lock, and session booking history
+│   ├── events/         Read-only event and ticket-type catalogue
 │   ├── users/          Browser-session user upsert
 │   └── health/         Liveness and database-backed readiness
 ├── config/             Environment configuration
@@ -40,6 +47,10 @@ apps/api/src/
 ├── configure-application.ts
 └── main.ts
 ```
+
+The event entity is canonical under `modules/events`; the ticket-type entity remains under
+`modules/bookings`. Compatibility re-exports keep the existing `//no-ai` imports compiling
+without changing the canonical entity definitions. Nimesh approved these shims.
 
 The API prints one console line per request:
 
@@ -55,19 +66,28 @@ backpressure layer.
 1. Fastify receives the request.
 2. Nest runs the route and DTO validation.
 3. The users endpoint upserts a browser-session user by `sessionId`.
-4. The booking route validates the transport contract and reaches the reserved service,
-   which returns `501`.
-5. The Fastify `onResponse` hook prints method, path, status, and duration to the console.
+4. The event endpoint reads events and their ticket types from PostgreSQL.
+5. The booking route starts a TypeORM transaction, locks the selected ticket type row,
+   validates inventory, decrements seats, inserts the booking, and commits. The transaction
+   is rolled back on any failure.
+6. The session booking endpoint reads the bookings belonging to the supplied browser session.
+7. The Fastify `onResponse` hook prints method, path, status, and duration to the console.
+
+Swagger UI is generated from the controllers and served at `/api/docs`; the document is at
+`/api/docs-json`. It is documentation only, not an authorization boundary or API gateway.
 
 ## Frontend console
 
 `apps/web` is a static React/Vite client. It calls `/api/health/ready`, saves customer name,
 email, and a generated session ID in `localStorage`, upserts that identity through
-`POST /api/users/session`, and includes the customer object in booking requests. It renders
-the real HTTP status, latency, request ID, response body, and request payload.
+`POST /api/users/session`, and includes the customer object in booking requests. It loads
+events and ticket types from `GET /api/events` for the booking selectors and reads the
+session's server bookings from `GET /api/bookings?sessionId=...`. It renders the real HTTP
+status, latency, request ID, response body, and request payload.
 
 The local values are convenience state, not authentication. The UI does not invent events,
-inventory, prices, availability, or successful bookings.
+inventory, prices, availability, or successful bookings. Seeded event rows are local demo
+fixtures, and sold-out ticket types are shown as disabled options.
 
 ## Local topology
 
@@ -89,3 +109,4 @@ document.
 - No monitoring, tracing, metrics, or SLO stack.
 - No caching layer.
 - No multi-region or disaster recovery implementation.
+- Swagger is documentation only; it is not authentication or a production API gateway.

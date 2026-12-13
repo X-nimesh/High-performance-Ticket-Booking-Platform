@@ -2,16 +2,16 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
-- **Owners:** Nimesh (decision and implementation), AI assistance (requirements only)
+- **Owners:** Nimesh (production decision), AI assistance (local implementation at Nimesh's explicit request)
 - **Supersedes:** none
 
 ## Context
 
 Clients retry on timeouts, load balancers retry, and operators replay requests. A retried
 booking must not allocate inventory twice. The API contract includes an
-`idempotencyKey`, but its scope, storage, expiry, conflict semantics, and interaction
-with transaction retries are reserved for the human owner. AI assistance must not invent
-them.
+`idempotencyKey`. A local unique-key implementation exists at Nimesh's explicit request;
+expiry, cleanup, production conflict semantics, and interaction with transaction retries
+remain reserved for the human owner.
 
 ## Requirements
 
@@ -38,9 +38,15 @@ them.
 
 ## Position of the AI-generated scaffold
 
-- `CreateBookingDto` accepts `idempotencyKey` with transport validation only.
-- No idempotency table, cache, TTL, conflict response, or replay mechanism exists.
-- The frontend generates a new key per attempt for the transport contract.
+- `bookings.idempotency_key` has a unique constraint.
+- The service checks the key before opening the transaction.
+- Replaying the same key with the same event, ticket type, quantity, and session returns the
+  existing booking without decrementing inventory again.
+- Reusing the key with a different payload returns `409`.
+- Concurrent same-key requests are also protected by the unique constraint; the loser
+  rolls back and resolves the existing booking or returns a conflict.
+- There is no idempotency table, TTL, cleanup job, or production retry policy.
+- The frontend generates a new key per attempt and rotates it after a successful booking.
 
 ## Decision (reserved for Nimesh)
 
@@ -54,10 +60,13 @@ which failure windows remain.
 
 ## Consequences
 
-- Leaving the key as transport-only means clients cannot safely retry yet.
-- A durable idempotency record adds write amplification and a cleanup job.
+- The local booking row is the durable idempotency record, so clients can retry the same
+  request safely for the tested scope.
+- There is no expiry or cleanup policy; the booking row is retained indefinitely.
+- A separate idempotency record would add write amplification and a cleanup job if the
+  production design requires it.
 - The conflict mapping must be stable enough for clients and alerts.
-- Idempotency hits must be distinguishable from duplicate business requests.
+- Idempotency hits are distinguishable in the response via the `replayed` flag.
 
 ## References
 

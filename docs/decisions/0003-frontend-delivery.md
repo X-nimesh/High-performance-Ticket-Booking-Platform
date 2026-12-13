@@ -35,9 +35,10 @@ behaviour.
 ## Position of the AI-generated scaffold
 
 `apps/web` is a Vite React app. It provides a booking console that calls the real API,
-shows readiness, performs transport validation, renders the real HTTP outcome (including
-the current `501`), and keeps no fake event, inventory, price, or availability data. It
-does not implement a booking flow. `VITE_API_BASE_URL` is read at build time; local
+shows readiness, performs transport validation, renders the real HTTP outcome, and keeps no
+fake event, inventory, price, or availability data. It loads events and ticket types from
+`GET /api/events`, submits `POST /api/bookings`, and reads the session's server bookings
+from `GET /api/bookings?sessionId=...`. `VITE_API_BASE_URL` is read at build time; local
 development defaults to the Vite same-origin proxy, and the Compose image uses the nginx
 proxy.
 
@@ -63,7 +64,7 @@ operational cost.
 - There is no server-side secret handling in the frontend; only public configuration may
   be embedded.
 - The console only shows API states that actually exist. Success, conflict, replay, and
-  inventory UI states stay reserved until the human-owned domain contract is real.
+  sold-out states are rendered from the real API response; they are not simulated.
 
 ## References
 

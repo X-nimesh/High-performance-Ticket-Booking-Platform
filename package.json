@@ -10,6 +10,8 @@
     "dev": "pnpm --parallel --filter @techkraft/api --filter @techkraft/web dev",
     "dev:api": "pnpm --filter @techkraft/api dev",
     "dev:web": "pnpm --filter @techkraft/web dev",
+    "dev:docker": "docker compose --profile app up --build",
+    "dev:docker:down": "docker compose --profile app down",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "format": "prettier --write .",
@@ -17,7 +19,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @techkraft/api test",
     "test:integration": "pnpm --filter @techkraft/api test:integration",
-    "migrate": "bash scripts/migrate.sh"
+    "migrate": "bash scripts/migrate.sh",
+    "seed": "bash scripts/seed.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

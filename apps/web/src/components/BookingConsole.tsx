@@ -1,11 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
+  bookingSummariesFromBody,
+  bookingSummaryFromBody,
+  eventOptionsFromBody,
+  getBookings,
+  getEvents,
   messageFromBody,
   newId,
   requestJson,
   upsertUserSession,
   type BookingAttempt,
   type BookingCustomer,
+  type BookingSummary,
+  type EventOption,
 } from '../api';
 import {
   clearBookingCustomer,
@@ -57,10 +64,10 @@ function validate(form: FormState): FieldErrors {
   const errors: FieldErrors = {};
 
   if (!form.eventId.trim()) {
-    errors.eventId = 'Event ID is required.';
+    errors.eventId = 'Select an event.';
   }
   if (!form.ticketTypeId.trim()) {
-    errors.ticketTypeId = 'Ticket type ID is required.';
+    errors.ticketTypeId = 'Select a ticket type.';
   }
 
   const quantity = Number(form.quantity);
@@ -73,6 +80,21 @@ function validate(form: FormState): FieldErrors {
   }
 
   return errors;
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+function formatPrice(value: string | number): string {
+  const price = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(price) ? price.toFixed(2) : String(value);
 }
 
 function validateIdentity(identity: IdentityState): IdentityErrors {
@@ -111,12 +133,127 @@ export function BookingConsole() {
 
   const [form, setForm] = useState<FormState>(initialForm);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [events, setEvents] = useState<EventOption[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [eventsRequest, setEventsRequest] = useState(0);
+  const [bookings, setBookings] = useState<BookingSummary[]>([]);
+  const [bookingsLoading, setBookingsLoading] = useState(() => initialCustomer !== null);
+  const [bookingsError, setBookingsError] = useState<string | null>(null);
+  const [bookingsRequest, setBookingsRequest] = useState(0);
+  const [bookingNotice, setBookingNotice] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<BookingAttempt[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const selected = attempts.find((attempt) => attempt.id === selectedId) ?? attempts[0] ?? null;
+  const selectedEvent = events.find((event) => event.id === form.eventId) ?? null;
+  const selectedTicketTypes = selectedEvent?.ticketTypes ?? [];
   const showIdentitySummary = customer !== null && !editingIdentity;
+  const bookingsSessionId = customer?.sessionId ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void getEvents().then((result) => {
+      if (cancelled) return;
+
+      setEventsLoading(false);
+
+      if (!result.ok) {
+        setEvents([]);
+        setEventsError(
+          messageFromBody(result.body) ??
+            `Could not load events (${result.status ?? result.statusText}).`,
+        );
+        return;
+      }
+
+      const parsed = eventOptionsFromBody(result.body);
+      if (!parsed) {
+        setEvents([]);
+        setEventsError('The events endpoint returned an unexpected response shape.');
+        return;
+      }
+
+      setEvents(parsed);
+      setForm((previous) => {
+        const currentEvent = parsed.find((event) => event.id === previous.eventId);
+        if (currentEvent) {
+          const currentTicketType = currentEvent.ticketTypes.find(
+            (ticketType) => ticketType.id === previous.ticketTypeId,
+          );
+          if (currentTicketType && currentTicketType.availableSeats > 0) return previous;
+
+          const firstTicketType = currentEvent.ticketTypes.find(
+            (ticketType) => ticketType.availableSeats > 0,
+          );
+          return {
+            ...previous,
+            ticketTypeId: firstTicketType?.id ?? '',
+          };
+        }
+
+        const firstEvent =
+          parsed.find((event) =>
+            event.ticketTypes.some((ticketType) => ticketType.availableSeats > 0),
+          ) ?? parsed[0];
+        const firstTicketType = firstEvent?.ticketTypes.find(
+          (ticketType) => ticketType.availableSeats > 0,
+        );
+
+        return {
+          ...previous,
+          eventId: firstEvent?.id ?? '',
+          ticketTypeId: firstTicketType?.id ?? '',
+        };
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [eventsRequest]);
+
+  useEffect(() => {
+    if (!bookingsSessionId) return;
+
+    let cancelled = false;
+
+    void getBookings(bookingsSessionId).then((result) => {
+      if (cancelled) return;
+
+      setBookingsLoading(false);
+
+      if (!result.ok) {
+        setBookings([]);
+        setBookingsError(
+          messageFromBody(result.body) ??
+            `Could not load bookings (${result.status ?? result.statusText}).`,
+        );
+        return;
+      }
+
+      const parsed = bookingSummariesFromBody(result.body);
+      if (!parsed) {
+        setBookings([]);
+        setBookingsError('The bookings endpoint returned an unexpected response shape.');
+        return;
+      }
+
+      setBookings(parsed);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingsSessionId, bookingsRequest]);
+
+  function reloadEvents() {
+    setEventsLoading(true);
+    setEventsError(null);
+    setEventsRequest((request) => request + 1);
+  }
 
   function updateField(field: keyof FormState, value: string) {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -124,6 +261,25 @@ export function BookingConsole() {
       if (!previous[field]) return previous;
       const next = { ...previous };
       delete next[field];
+      return next;
+    });
+  }
+
+  function handleEventChange(eventId: string) {
+    const nextEvent = events.find((event) => event.id === eventId) ?? null;
+    const nextTicketType = nextEvent?.ticketTypes.find(
+      (ticketType) => ticketType.availableSeats > 0,
+    );
+
+    setForm((previous) => ({
+      ...previous,
+      eventId,
+      ticketTypeId: nextTicketType?.id ?? '',
+    }));
+    setErrors((previous) => {
+      const next = { ...previous };
+      delete next.eventId;
+      delete next.ticketTypeId;
       return next;
     });
   }
@@ -166,6 +322,10 @@ export function BookingConsole() {
     }
 
     saveBookingCustomer(nextCustomer);
+    if (!customer) {
+      setBookingsLoading(true);
+      setBookingsError(null);
+    }
     setCustomer(nextCustomer);
     setIdentity(identityFromCustomer(nextCustomer));
     setEditingIdentity(false);
@@ -187,6 +347,10 @@ export function BookingConsole() {
     setEditingIdentity(true);
     setAttempts([]);
     setSelectedId(null);
+    setBookings([]);
+    setBookingsLoading(false);
+    setBookingsError(null);
+    setBookingNotice(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -211,6 +375,7 @@ export function BookingConsole() {
     const requestId = newId('web-');
 
     setSubmitting(true);
+    setBookingNotice(null);
     const result = await requestJson(
       '/api/bookings',
       {
@@ -237,7 +402,22 @@ export function BookingConsole() {
     setSubmitting(false);
 
     if (result.ok) {
+      const summary = bookingSummaryFromBody(result.body);
+      if (summary) {
+        setBookingNotice(
+          summary.replayed
+            ? `Existing booking returned. ${summary.remainingSeats} seat(s) left for ${summary.ticketTypeName}.`
+            : `Booking ${summary.status}. ${summary.remainingSeats} seat(s) left for ${summary.ticketTypeName}.`,
+        );
+      } else {
+        setBookingNotice('The booking request was accepted.');
+      }
+
       setForm((previous) => ({ ...previous, idempotencyKey: newId('booking-') }));
+      reloadEvents();
+      setBookingsLoading(true);
+      setBookingsError(null);
+      setBookingsRequest((request) => request + 1);
     }
   }
 
@@ -375,7 +555,7 @@ export function BookingConsole() {
         <section className="card booking-card" aria-labelledby="booking-title">
           <div className="card-heading">
             <div>
-              <p className="eyebrow">Step 2 · API contract</p>
+              <p className="eyebrow">Step 2 · Live event catalogue</p>
               <h2 id="booking-title">Create a booking request</h2>
             </div>
             <span className="endpoint-pill">
@@ -385,47 +565,116 @@ export function BookingConsole() {
           </div>
 
           <p className="card-intro">
-            Submitting as <strong>{customer.name}</strong> ({customer.email}). This form exercises
-            the real endpoint with transport validation. The server intentionally returns{' '}
-            <code>501</code> until the human-owned transaction exists.
+            Submitting as <strong>{customer.name}</strong> ({customer.email}). Options come from{' '}
+            <code>GET /api/events</code>, and each event carries its own ticket types. The API
+            writes the booking and inventory update in one PostgreSQL transaction.
           </p>
+
+          {eventsLoading ? (
+            <p className="field-hint" role="status">
+              Loading events from <code>/api/events</code>…
+            </p>
+          ) : null}
+
+          {eventsError ? (
+            <div className="callout callout-error" role="alert">
+              <strong>Events could not be loaded</strong>
+              <p>{eventsError}</p>
+              <button
+                type="button"
+                className="button button-secondary button-compact"
+                onClick={reloadEvents}
+              >
+                Retry events
+              </button>
+            </div>
+          ) : null}
+
+          {!eventsLoading && !eventsError && events.length === 0 ? (
+            <div className="callout callout-warn" role="status">
+              <strong>No events available</strong>
+              <p>
+                Seed local demo data with <code>ALLOW_DB_SEED=true pnpm seed</code>.
+              </p>
+            </div>
+          ) : null}
 
           <form onSubmit={handleSubmit} noValidate aria-busy={submitting}>
             <div className="field-grid">
               <label className="field">
-                <span className="field-label">Event ID</span>
-                <input
+                <span className="field-label">Event</span>
+                <select
                   value={form.eventId}
-                  onChange={(event) => updateField('eventId', event.target.value)}
-                  placeholder="evt_demo"
-                  autoComplete="off"
-                  spellCheck={false}
+                  onChange={(event) => handleEventChange(event.target.value)}
+                  disabled={eventsLoading || events.length === 0}
                   aria-invalid={Boolean(errors.eventId)}
-                  aria-describedby={errors.eventId ? 'event-id-error' : undefined}
-                />
+                  aria-describedby={errors.eventId ? 'event-id-error' : 'event-id-hint'}
+                >
+                  <option value="">{eventsLoading ? 'Loading events…' : 'Select an event'}</option>
+                  {events.map((event) => (
+                    <option key={event.id} value={event.id}>
+                      {event.name} — {formatDateTime(event.startsAt)}
+                    </option>
+                  ))}
+                </select>
                 {errors.eventId ? (
                   <span className="field-error" id="event-id-error">
                     {errors.eventId}
                   </span>
-                ) : null}
+                ) : selectedEvent ? (
+                  <span className="field-hint" id="event-id-hint">
+                    {selectedEvent.venue ?? 'Venue not set'} · {formatDateTime(selectedEvent.startsAt)}
+                  </span>
+                ) : (
+                  <span className="field-hint" id="event-id-hint">
+                    Loaded from <code>GET /api/events</code>.
+                  </span>
+                )}
               </label>
 
               <label className="field">
-                <span className="field-label">Ticket type ID</span>
-                <input
+                <span className="field-label">Ticket type</span>
+                <select
                   value={form.ticketTypeId}
                   onChange={(event) => updateField('ticketTypeId', event.target.value)}
-                  placeholder="ticket_standard"
-                  autoComplete="off"
-                  spellCheck={false}
+                  disabled={!selectedEvent || selectedTicketTypes.length === 0}
                   aria-invalid={Boolean(errors.ticketTypeId)}
-                  aria-describedby={errors.ticketTypeId ? 'ticket-type-id-error' : undefined}
-                />
+                  aria-describedby={
+                    errors.ticketTypeId ? 'ticket-type-id-error' : 'ticket-type-id-hint'
+                  }
+                >
+                  <option value="">
+                    {selectedEvent ? 'Select a ticket type' : 'Select an event first'}
+                  </option>
+                  {selectedTicketTypes.map((ticketType) => (
+                    <option
+                      key={ticketType.id}
+                      value={ticketType.id}
+                      disabled={ticketType.availableSeats <= 0}
+                    >
+                      {ticketType.name} — {formatPrice(ticketType.price)} ·{' '}
+                      {ticketType.availableSeats} left
+                    </option>
+                  ))}
+                </select>
                 {errors.ticketTypeId ? (
                   <span className="field-error" id="ticket-type-id-error">
                     {errors.ticketTypeId}
                   </span>
-                ) : null}
+                ) : selectedEvent && selectedTicketTypes.length === 0 ? (
+                  <span className="field-hint" id="ticket-type-id-hint">
+                    This event has no ticket types.
+                  </span>
+                ) : selectedEvent &&
+                  selectedTicketTypes.every((ticketType) => ticketType.availableSeats <= 0) ? (
+                  <span className="field-hint" id="ticket-type-id-hint">
+                    All ticket types for this event are sold out.
+                  </span>
+                ) : (
+                  <span className="field-hint" id="ticket-type-id-hint">
+                    Ticket types come from the selected event.
+                  </span>
+                )}
               </label>
 
               <label className="field field-compact">
@@ -477,7 +726,8 @@ export function BookingConsole() {
                   </span>
                 ) : (
                   <span className="field-hint" id="idempotency-key-hint">
-                    Sent to the API. The human-owned booking transaction decides how it is stored.
+                    Sent to the API. Replaying the same key with the same payload returns the
+                    existing booking without taking more seats.
                   </span>
                 )}
               </div>
@@ -492,10 +742,72 @@ export function BookingConsole() {
               </p>
             </div>
           </form>
+
+          {bookingNotice ? (
+            <div className="callout callout-ok" role="status">
+              <strong>{bookingNotice}</strong>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
       <ResponsePanel attempt={selected} />
+
+      {customer ? (
+        <section className="card history-card" id="bookings" aria-labelledby="bookings-title">
+          <div className="card-heading">
+            <div>
+              <p className="eyebrow">Saved on the server</p>
+              <h2 id="bookings-title">Your bookings</h2>
+            </div>
+            <span className="muted-label">{bookings.length} shown</span>
+          </div>
+
+          {bookingsLoading ? (
+            <p className="empty-copy" role="status">
+              Loading bookings for this browser session…
+            </p>
+          ) : null}
+
+          {bookingsError ? (
+            <div className="callout callout-error" role="alert">
+              <strong>Bookings could not be loaded</strong>
+              <p>{bookingsError}</p>
+            </div>
+          ) : null}
+
+          {!bookingsLoading && !bookingsError && bookings.length === 0 ? (
+            <p className="empty-copy">No bookings are stored for this browser session yet.</p>
+          ) : null}
+
+          {bookings.length > 0 ? (
+            <ul className="booking-list">
+              {bookings.map((booking) => (
+                <li className="booking-row" key={booking.id}>
+                  <StatusBadge tone={booking.status === 'confirmed' ? 'ok' : 'warn'}>
+                    {booking.status}
+                  </StatusBadge>
+                  <div className="booking-main">
+                    <strong>{booking.eventName ?? 'Event'}</strong>
+                    <span>
+                      {booking.ticketTypeName} × {booking.quantity} ·{' '}
+                      {formatPrice(booking.unitPriceMinor / 100)} each
+                    </span>
+                  </div>
+                  <div className="booking-meta">
+                    <code>{booking.id}</code>
+                    <span>
+                      {booking.createdAt
+                        ? formatDateTime(booking.createdAt)
+                        : 'Timestamp unavailable'}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="card history-card" aria-labelledby="history-title">
         <div className="card-heading">

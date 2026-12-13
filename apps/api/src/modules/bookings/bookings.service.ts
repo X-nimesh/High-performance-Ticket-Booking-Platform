@@ -1,23 +1,284 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
 import type { CreateBookingDto } from './dto/create-booking.dto';
+import { BookingEntity } from './entities/bookings.entity';
+import { TicketTypeEntity } from './entities/ticketTypes.entity';
+import { UserEntity } from './entities/users.entity';
+
+type NormalizedCustomer = {
+  name: string;
+  email: string;
+  sessionId: string;
+};
+
+type NormalizedBookingRequest = {
+  eventId: string;
+  ticketTypeId: string;
+  quantity: number;
+  idempotencyKey: string;
+  customer: NormalizedCustomer;
+};
+
+export type BookingResponse = {
+  id: string;
+  eventId: string;
+  eventName: string | null;
+  ticketTypeId: string;
+  ticketTypeName: string;
+  quantity: number;
+  unitPriceMinor: number;
+  status: string;
+  idempotencyKey: string;
+  remainingSeats: number;
+  replayed: boolean;
+  createdAt: string | null;
+};
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: string }).code === '23505'
+  );
+}
+
+function normalizeCustomer(customer: CreateBookingDto['customer']): NormalizedCustomer {
+  const normalized = {
+    name: customer.name.trim(),
+    email: customer.email.trim(),
+    sessionId: customer.sessionId.trim(),
+  };
+
+  if (!normalized.name || !normalized.email || !normalized.sessionId) {
+    throw new BadRequestException('name, email, and sessionId must not be blank');
+  }
+
+  return normalized;
+}
+
+function normalizeRequest(dto: CreateBookingDto): NormalizedBookingRequest {
+  const eventId = dto.eventId.trim();
+  const ticketTypeId = dto.ticketTypeId.trim();
+  const idempotencyKey = dto.idempotencyKey.trim();
+
+  if (!eventId || !ticketTypeId || !idempotencyKey) {
+    throw new BadRequestException(
+      'eventId, ticketTypeId, and idempotencyKey must not be blank',
+    );
+  }
+  if (!Number.isInteger(dto.quantity) || dto.quantity < 1) {
+    throw new BadRequestException('quantity must be a positive integer');
+  }
+
+  return {
+    eventId,
+    ticketTypeId,
+    quantity: dto.quantity,
+    idempotencyKey,
+    customer: normalizeCustomer(dto.customer),
+  };
+}
 
 /**
- * Booking engine shell.
- *
- * AI assistance has deliberately stopped at the API contract. The human owner must add
- * the database schema, transaction boundary, concurrency control, idempotency handling,
- * payment behaviour, and business metric recording.
+ * bookings.unit_price is an integer column, so store minor units. This keeps decimal
+ * ticket prices from being truncated by the existing schema.
  */
+function toMinorUnits(price: string | number): number {
+  const value = typeof price === 'number' ? price : Number(price);
+  if (!Number.isFinite(value)) {
+    throw new Error('The ticket price is not a finite number.');
+  }
+  return Math.round(value * 100);
+}
+
 @Injectable()
 export class BookingsService {
-  async createBooking(_dto: CreateBookingDto): Promise<never> {
-    // #nimesh_here
-    // TODO: Implement the booking transaction, inventory update, idempotency handling,
-    // and double-booking protection in the database.
-    // TODO: Record metrics at the appropriate business transaction boundaries.
-    // #nimesh_end_here
-    throw new NotImplementedException(
-      'Booking engine is reserved for human implementation. See docs/HUMAN_IMPLEMENTATION.md.',
-    );
+  constructor(private readonly dataSource: DataSource) {}
+
+  async createBooking(dto: CreateBookingDto): Promise<BookingResponse> {
+    const request = normalizeRequest(dto);
+
+    const existing = await this.findBookingByKey(request.idempotencyKey);
+    if (existing) {
+      this.assertSameBooking(existing, request);
+      return this.toResponse(existing, true);
+    }
+
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      // #nimesh_here
+      // The booking transaction and row-level lock live here. Payment behaviour,
+      // business metrics, and production isolation/sizing decisions are still separate.
+      const ticketType = await queryRunner.manager.findOne(TicketTypeEntity, {
+        where: { id: request.ticketTypeId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!ticketType) {
+        throw new NotFoundException('Ticket type not found.');
+      }
+      if (ticketType.eventId !== request.eventId) {
+        throw new BadRequestException(
+          'The selected ticket type does not belong to the selected event.',
+        );
+      }
+      if (ticketType.availableSeats < request.quantity) {
+        throw new ConflictException('Not enough seats are available for this ticket type.');
+      }
+
+      const user = await this.upsertUser(queryRunner.manager, request.customer);
+
+      ticketType.availableSeats -= request.quantity;
+      await queryRunner.manager.save(ticketType);
+
+      const booking = queryRunner.manager.create(BookingEntity, {
+        user,
+        ticketType,
+        quantity: request.quantity,
+        unitPrice: toMinorUnits(ticketType.price),
+        status: 'confirmed',
+        idempotencyKey: request.idempotencyKey,
+      });
+      const saved = await queryRunner.manager.save(booking);
+
+      await queryRunner.commitTransaction();
+      // #nimesh_end_here
+
+      return {
+        id: saved.id,
+        eventId: ticketType.eventId,
+        eventName: null,
+        ticketTypeId: ticketType.id,
+        ticketTypeName: ticketType.name,
+        quantity: saved.quantity,
+        unitPriceMinor: saved.unitPrice,
+        status: saved.status,
+        idempotencyKey: saved.idempotencyKey,
+        remainingSeats: ticketType.availableSeats,
+        replayed: false,
+        createdAt: saved.createdAt ? new Date(saved.createdAt).toISOString() : null,
+      };
+    } catch (error) {
+      if (queryRunner.isTransactionActive) {
+        await queryRunner.rollbackTransaction();
+      }
+
+      if (isUniqueViolation(error)) {
+        const replay = await this.findBookingByKey(request.idempotencyKey);
+        if (replay) {
+          this.assertSameBooking(replay, request);
+          return this.toResponse(replay, true);
+        }
+        throw new ConflictException(
+          'This email is already linked to another browser session.',
+        );
+      }
+
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
+  async getBookingsForSession(sessionId: string): Promise<BookingResponse[]> {
+    const normalizedSessionId = sessionId.trim();
+    if (!normalizedSessionId) {
+      throw new BadRequestException('sessionId must not be blank');
+    }
+
+    const bookings = await this.dataSource
+      .getRepository(BookingEntity)
+      .createQueryBuilder('booking')
+      .innerJoin('booking.user', 'user')
+      .leftJoinAndSelect('booking.ticketType', 'ticketType')
+      .leftJoinAndSelect('ticketType.event', 'event')
+      .where('user.sessionId = :sessionId', { sessionId: normalizedSessionId })
+      .orderBy('booking.createdAt', 'DESC')
+      .take(20)
+      .getMany();
+
+    return bookings.map((booking) => this.toResponse(booking, false));
+  }
+
+  private async findBookingByKey(idempotencyKey: string): Promise<BookingEntity | null> {
+    return this.dataSource.getRepository(BookingEntity).findOne({
+      where: { idempotencyKey },
+      relations: { user: true, ticketType: { event: true } },
+    });
+  }
+
+  private assertSameBooking(
+    existing: BookingEntity,
+    request: NormalizedBookingRequest,
+  ): void {
+    const same =
+      existing.user?.sessionId === request.customer.sessionId &&
+      existing.ticketType?.id === request.ticketTypeId &&
+      existing.ticketType?.eventId === request.eventId &&
+      existing.quantity === request.quantity;
+
+    if (!same) {
+      throw new ConflictException(
+        'The idempotency key was already used with a different booking payload.',
+      );
+    }
+  }
+
+  private toResponse(booking: BookingEntity, replayed: boolean): BookingResponse {
+    const ticketType = booking.ticketType;
+    if (!ticketType) {
+      throw new Error('The booking ticket type relation was not loaded.');
+    }
+
+    return {
+      id: booking.id,
+      eventId: ticketType.eventId,
+      eventName: ticketType.event?.name ?? null,
+      ticketTypeId: ticketType.id,
+      ticketTypeName: ticketType.name,
+      quantity: booking.quantity,
+      unitPriceMinor: booking.unitPrice,
+      status: booking.status,
+      idempotencyKey: booking.idempotencyKey,
+      remainingSeats: ticketType.availableSeats,
+      replayed,
+      createdAt: booking.createdAt ? new Date(booking.createdAt).toISOString() : null,
+    };
+  }
+
+  private async upsertUser(
+    manager: EntityManager,
+    customer: NormalizedCustomer,
+  ): Promise<UserEntity> {
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(UserEntity)
+      .values({
+        name: customer.name,
+        email: customer.email,
+        sessionId: customer.sessionId,
+        updatedAt: new Date(),
+      })
+      .orUpdate(['name', 'email', 'updatedAt'], ['session_id'])
+      .execute();
+
+    const user = await manager.findOne(UserEntity, {
+      where: { sessionId: customer.sessionId },
+    });
+    if (!user) {
+      throw new Error('The browser-session user was not persisted.');
+    }
+
+    return user;
   }
 }

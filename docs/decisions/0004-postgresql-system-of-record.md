@@ -41,9 +41,11 @@ hidden behind a repository abstraction.
 - Connection options set the pool limit and driver connection/idle timeouts.
 - `/api/health/ready` runs `SELECT 1` through the same DataSource.
 - TypeORM runtime schema synchronisation is disabled; migrations are explicit.
-- The users, events, ticket types, and bookings entities and initial migration are
-  user-owned `//no-ai` files. The booking transaction still throws
-  `NotImplementedException`.
+- The users, events, ticket types, and bookings entities and initial migration remain
+  user-owned `//no-ai` files.
+- The local booking path uses a TypeORM transaction and a `pessimistic_write` row lock at
+  Nimesh's explicit request. Production isolation, retry, schema constraint, and index
+  policy remain open.
 - Terraform provisions a private RDS PostgreSQL instance with a Secrets Manager-managed
   master password and a private security group. It has not been applied.
 
@@ -60,10 +62,11 @@ database extensions or managed features that are approved.
 ## Consequences
 
 - The API can start and report readiness against the local database.
-- The human implementation can build a transaction boundary in the reserved service.
-- Pool sizing and database capacity remain unresolved and reserved for Nimesh.
-- The schema exists, but booking correctness is still unverified because the transaction
-  and concurrency control are unimplemented.
+- A local transaction boundary and concurrent last-seat test exist.
+- Pool sizing, database capacity, indexes, and production constraints remain unresolved and
+  reserved for Nimesh.
+- The local test is correctness evidence for the tested scenario, not a production
+  correctness or capacity claim.
 
 ## References
 

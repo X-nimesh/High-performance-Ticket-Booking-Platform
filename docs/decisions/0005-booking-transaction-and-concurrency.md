@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
-- **Owners:** Nimesh (decision and implementation), AI assistance (requirements only)
+- **Owners:** Nimesh (production decision), AI assistance (local implementation at Nimesh's explicit request)
 - **Supersedes:** none
 
 ## Context
@@ -10,12 +10,11 @@
 The assignment's central correctness requirement is that a ticket is never sold twice
 under concurrent requests, including across multiple API instances. The booking
 transaction also touches inventory, booking records, idempotency state, and payment
-outcomes. These decisions are explicitly human-owned: AI assistance must not implement
-inventory mutation, locking, retries inside the transaction, isolation policy, or
-double-booking prevention.
+outcomes.
 
-The current API exposes `POST /api/bookings` and returns `501`. The user-owned schema
-exists, but no booking transaction or concurrency control exists.
+The API now has a local booking implementation at Nimesh's explicit request. It uses a
+TypeORM transaction and a `pessimistic_write` row lock. Production isolation, retry,
+index, and capacity policy remain human-owned decisions.
 
 ## Requirements
 
@@ -48,14 +47,18 @@ These are recorded for Nimesh's evaluation; the scaffold selects none.
 
 ## Position of the AI-generated scaffold
 
-- The booking endpoint, DTO, module, and service shell compile.
-- `BookingsService.createBooking` contains `#nimesh_here` markers and throws
-  `NotImplementedException`.
-- `DatabaseService` exposes the TypeORM `DataSource`, so Nimesh can write the boundary
-  explicitly.
+- The local `BookingsService.createBooking` opens a TypeORM `QueryRunner` transaction.
+- It locks the selected `ticket_types` row with `pessimistic_write`, checks
+  `available_seats`, decrements inventory, inserts the booking, and commits.
+- Any failure rolls back the transaction. The unique `idempotency_key` prevents duplicate
+  booking rows.
+- The integration suite includes a concurrent last-seat test: one `201`, one `409`, zero
+  remaining seats, and one booking row.
+- The `#nimesh_here` markers remain for review.
 - No business metrics are recorded.
-- The entities and initial migration exist as user-owned `//no-ai` files. No allocation
-  algorithm, isolation level, locking strategy, or retry policy is implemented.
+- The entities and initial migration remain user-owned `//no-ai` files. The production
+  isolation level, retry policy, database constraint policy, and index strategy are not
+  decided.
 
 ## Decision (reserved for Nimesh)
 
@@ -70,21 +73,26 @@ behaviour, and the tests that demonstrate the invariant.
 
 ## Consequences
 
-- Until this decision is implemented, `POST /api/bookings` remains unimplemented and no
-  performance result from it is meaningful.
-- The chosen strategy determines pool pressure, latency under contention, and failure
-  modes that the human-owned implementation must handle.
-- Correctness tests must include concurrent attempts against the same inventory and must
-  assert both the final inventory and the set of confirmed bookings.
+- A local `POST /api/bookings` implementation exists, so the endpoint can be exercised.
+- The production strategy is still open; the local lock scope determines pool pressure,
+  latency under contention, and failure modes that production policy must handle.
+- Correctness tests include concurrent attempts against the same inventory and assert both
+  the final inventory and the set of confirmed bookings.
 
 ## Required correctness evidence (human-owned)
 
-At minimum, the implementation should provide:
+The local implementation provides:
 
-- A database-level invariant test with many concurrent requests for the same ticket.
+- A concurrent last-seat test with two requests: one `201`, one `409`, zero remaining seats,
+  and one booking row.
+- A duplicate-request test proving idempotency does not create a second allocation.
+- Sold-out, event-mismatch, and same-key/different-payload conflict tests.
+
+Still required for a production decision:
+
+- A higher-concurrency database-level invariant test.
 - A restart/crash test showing no partial booking is visible.
-- A duplicate-request test that proves idempotency does not create a second allocation.
-- A test that maps conflict and sold-out conditions to stable HTTP/business outcomes.
+- A multi-instance test against shared PostgreSQL.
 - A recorded explanation of why the test would fail if the concurrency control were
   removed. Zero observed double bookings in a short local run is not proof of correctness.
 

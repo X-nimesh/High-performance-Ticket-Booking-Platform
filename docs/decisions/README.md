@@ -16,6 +16,10 @@ All records in this directory currently have status **Proposed**. The assignment
 parts of the stack; where the scaffold follows that mandate, the record says so
 explicitly. Following a mandate is not the same as an AI-authored architectural decision.
 
+ADRs 0005 and 0006 now describe a local booking/idempotency implementation added at
+Nimesh's explicit request. Their production decision and rationale sections remain
+reserved; the local implementation is evidence to review, not a settled production policy.
+
 ## Index
 
 | ADR                                                 | Topic                                           | Decision owner |

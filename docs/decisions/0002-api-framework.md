@@ -41,8 +41,9 @@ NestJS 11 with `@nestjs/platform-fastify` and Fastify 5. Transport wiring lives 
 - Built-in Nest shutdown hooks.
 - One console line per request with method, path, status, and duration.
 
-The booking service is a shell that throws `NotImplementedException`; no transaction,
-locking, retry, or idempotency policy is implemented.
+The local booking service uses a TypeORM transaction and a `pessimistic_write` row lock at
+Nimesh's explicit request. Production isolation, retry, index, and capacity policy remain
+unresolved.
 
 ## Decision (reserved for Nimesh)
 

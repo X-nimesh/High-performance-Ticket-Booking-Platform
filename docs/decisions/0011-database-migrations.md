@@ -7,11 +7,12 @@
 
 ## Context
 
-The initial domain schema exists, but the booking transaction and compatibility policy do
-not. Rolling ECS deployments create a window where old and new application versions may
-run against the same database, so schema changes must be compatible with both versions or
-be sequenced explicitly. Nimesh selected TypeORM as the migration runner; the schema and
-compatibility policy remain human-owned.
+The initial domain schema exists, and a local booking transaction now runs against it. The
+production compatibility policy is still open. Rolling ECS deployments create a window
+where old and new application versions may run against the same database, so schema changes
+must be compatible with both versions or be sequenced explicitly. Nimesh selected TypeORM
+as the migration runner; the production schema and compatibility policy remain
+human-owned.
 
 ## Requirements
 

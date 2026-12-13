@@ -1,26 +1,36 @@
 # Progress Log
 
-- **Last updated:** 2026-12-12
+- **Last updated:** 2026-12-13
 - **Branch:** `main`
-- **Current milestone:** persistent browser session, users API, simplified runtime
-- **Booking engine:** reserved for Nimesh; `POST /api/bookings` returns `501`
+- **Current milestone:** Local booking transaction, row lock, idempotency, booking history, and frontend cleanup
+- **Booking engine:** Implemented locally with a TypeORM transaction and `pessimistic_write` lock
 
 ## Current snapshot
 
-| Area                            | State                                                  |
-| ------------------------------- | ------------------------------------------------------ |
-| Monorepo and tooling            | Working                                                |
-| NestJS/Fastify API              | Working transport shell                                |
-| React/Vite frontend             | Working console                                        |
-| Browser session                 | Name, email, and session ID in `localStorage`          |
-| Users API                       | `POST /api/users/session` upserts by session ID        |
-| PostgreSQL schema               | Users, events, ticket types, and bookings tables exist |
-| TypeORM migrations              | Initial migration applied locally                      |
-| Booking endpoint                | `501`; transaction remains human-owned                 |
-| Double-booking prevention       | Not implemented or proven                              |
-| Observability/reliability stack | Removed; one console request-duration line remains     |
-| Terraform                       | Proposed scaffold; not planned or applied              |
-| AWS deployment                  | None                                                   |
+| Area                            | State                                                                 |
+| ------------------------------- | --------------------------------------------------------------------- |
+| Monorepo and tooling            | Working                                                               |
+| NestJS/Fastify API              | Working local API                                                     |
+| React/Vite frontend            | Working console focused on booking                                    |
+| Browser session                 | Name, email, and session ID in `localStorage`                         |
+| Users API                       | `POST /api/users/session` upserts by session ID                       |
+| Event catalogue                 | `GET /api/events` returns events with nested ticket types             |
+| Swagger                         | `/api/docs` and `/api/docs-json` served by `@nestjs/swagger`          |
+| PostgreSQL schema               | Users, events, ticket types, and bookings tables exist                |
+| TypeORM migrations              | Initial migration applied locally                                     |
+| Entity compatibility            | Re-exports keep the split event/ticket entities compiling             |
+| Demo seed data                  | Guarded local events/ticket types via `pnpm seed`                     |
+| Booking endpoint                | `POST /api/bookings` implemented with transaction and row lock        |
+| Booking history                 | `GET /api/bookings?sessionId=...` scoped to the browser session       |
+| Idempotency                     | Unique key; same-payload replay returns the existing booking          |
+| Double-booking prevention       | Covered by a concurrent last-seat integration test                    |
+| Integration tests               | 14 passed, 1 suite                                                    |
+| Unit tests                      | 4 suites, 8 tests passed                                              |
+| Observability/reliability stack | Removed; one console request-duration line remains                    |
+| Lint                            | Blocked on four unused imports in user-owned `base.entity.ts`         |
+| Frontend E2E                    | Not run; no desktop browser was connected                             |
+| Terraform                       | Proposed scaffold; not planned or applied                             |
+| AWS deployment                  | None                                                                  |
 
 ## Completed
 
@@ -56,47 +66,103 @@
 - Replaced request logging with a single console line:
   `METHOD /path STATUS DURATIONms`.
 - Removed the Terraform observability module and related variables.
-- Updated the frontend copy and docs to match the simplified runtime.
+- Docker Compose now bind-mounts the repository for Nest watch mode and Vite HMR, with
+  named volumes for container-native `node_modules`.
+
+### 2026-12-12 — guarded demo seeder
+
+- Added `apps/api/src/database/seeds/seed.ts` using a standalone TypeORM `DataSource` and
+  parameterised SQL.
+- Added `scripts/seed.sh`, `pnpm seed`, and the API-level `seed` script.
+- The seeder inserts two demo events and three ticket types with fixed UUIDs. It is
+  idempotent, does not seed bookings, and does not reset ticket inventory on re-runs.
+
+### 2026-12-13 — Swagger and event catalogue
+
+- Added `GET /api/events` to return events with nested ticket types, ordered by event start
+  time and ticket price.
+- Added `EventRepository`, `EventsService`, `EventsModule`, and unit tests.
+- Added Swagger UI at `/api/docs` and the OpenAPI JSON at `/api/docs-json` using
+  `@nestjs/swagger` 11.4.8 and `@fastify/static` 10.1.12.
+- Changed the frontend to load events and ticket types from `GET /api/events`.
+- Added compatibility re-exports for the split event/ticket entity layout. The canonical
+  `//no-ai` entity definitions were not changed. Nimesh approved keeping these shims.
+
+### 2026-12-13 — booking implementation and frontend cleanup
+
+- Replaced the booking placeholder with `QueryRunner.startTransaction()` and a
+  `pessimistic_write` lock on the selected ticket type.
+- Added event/ticket-type matching, inventory checks, seat decrement, booking insert, and
+  rollback on failure.
+- Added browser-session user upsert inside the booking transaction.
+- Stored `bookings.unit_price` as minor units because the existing column is an integer.
+- Added idempotency replay/conflict handling using the unique `idempotency_key`.
+- Added `GET /api/bookings?sessionId=...` for session-scoped booking history.
+- Added integration tests for success, inventory decrement, replay, payload conflict,
+  event mismatch, sold-out tickets, session-scoped reads, and concurrent last-seat
+  requests.
+- Reworked the frontend to show server-backed bookings, refresh events after a successful
+  booking, and display a real success/conflict result.
+- Removed the request-lifecycle, ownership, and boundary long-form sections from the
+  frontend; the relevant explanation now lives in the README and documentation.
+- Updated Swagger metadata for the booking endpoints.
 
 ## Verification record
 
-| Command                                                        | Result                                                   |
-| -------------------------------------------------------------- | -------------------------------------------------------- |
-| `CI=true pnpm typecheck`                                       | Passed (API and web)                                     |
-| `CI=true pnpm test`                                            | Passed; 2 suites, 6 tests                                |
-| `DATABASE_URL=... CI=true pnpm test:integration`               | Passed; 1 suite, 8 tests                                 |
-| `CI=true pnpm build`                                           | Passed; Nest and Vite builds                             |
-| `DATABASE_URL=... pnpm --filter @techkraft/api migration:show` | Passed; initial migration applied                        |
-| `docker compose --profile app up -d --build`                   | Passed; PostgreSQL, API, and frontend containers healthy |
-| `GET /api/health/ready` (local compiled API and container)     | `200`; database up                                       |
-| `POST /api/users/session` (local compiled API and container)   | `200`; user inserted and updated by session ID           |
-| `POST /api/users/session` invalid payload                      | `400`; DTO validation                                    |
-| `POST /api/users/session` duplicate email, other session       | `409`; unique email conflict                             |
-| `POST /api/bookings` (local compiled API and container)        | `501`; reserved boundary                                 |
-| Console request line                                           | `POST /api/users/session 200 33ms` observed              |
-| `terraform fmt -recursive` and `terraform validate`            | Passed after removing the observability module           |
-| `CI=true pnpm lint`                                            | Blocked by unused imports in user-owned `base.entity.ts` |
+### Verified on 2026-12-13
 
-The compiled API smoke run used `node dist/main.js` on port `3100`. The same checks were
-then repeated against the rebuilt Docker stack on port `3000`; the frontend nginx container
-also returned `200`. No browser interaction test has been run for the `localStorage` flow
-because no desktop browser was connected to the session.
+| Command                                                        | Result                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `pnpm typecheck`                                               | Passed; API and web                                                    |
+| `pnpm test`                                                    | Passed; 4 suites, 8 tests                                              |
+| `pnpm build`                                                   | Passed; Nest and Vite production builds                                |
+| `pnpm --filter @techkraft/api migration:show`                  | Passed; initial migration applied                                      |
+| `pnpm test:integration`                                        | Passed; 14 tests in 1 suite                                            |
+| Last-seat concurrency test                                     | One `201`, one `409`, `available_seats = 0`, one booking row           |
+| `POST /api/bookings` against Docker API                        | `201`; booking created, inventory decremented, idempotency key stored  |
+| `GET /api/bookings?sessionId=...` against Docker API           | `200`; session booking returned with event/ticket names                |
+| `GET /api/docs` and `GET /api/docs-json`                       | `200`; bookings paths and `sessionId` query parameter present          |
+| Vite `/` and proxied `/api/events`                             | `200`                                                                  |
+| Targeted ESLint on AI-touched API and web files                | Passed                                                                 |
+| `pnpm lint`                                                    | Failed: 4 unused imports in user-owned `base.entity.ts`                |
+
+The manual Docker booking performed during verification was removed afterwards, and the
+demo ticket inventory was restored. The integration suite creates and removes its own test
+event, ticket types, users, and bookings.
+
+### Previously verified
+
+| Command                                                  | Result                                                   |
+| -------------------------------------------------------- | -------------------------------------------------------- |
+| `ALLOW_DB_SEED=true pnpm seed`                           | Passed; 2 events and 3 ticket types inserted             |
+| `pnpm seed` without `ALLOW_DB_SEED=true`                 | Refused; exit code 1                                     |
+| Repeat seed and row count                                | 2 events / 3 ticket types; no duplicates                 |
+| `terraform fmt -recursive` and `terraform validate`      | Passed after removing the observability module           |
+| `POST /api/users/session` (compiled API and container)   | `200`; user inserted and updated by session ID           |
+| `POST /api/users/session` duplicate email, other session | `409`; unique email conflict                             |
 
 ## Human-owned work remaining
 
 1. Review the schema constraints, indexes, status values, and money representation.
-2. Implement the booking transaction, inventory mutation, locking, and double-booking
-   prevention.
-3. Implement durable idempotency and replay/conflict semantics.
-4. Add concurrency, replay, crash/restart, and multi-instance correctness tests.
-5. Decide the migration compatibility, approval, and rollback policy.
-6. Review Terraform and plan it in a controlled account before any apply.
-7. Configure GitHub environments/OIDC and run the deployment workflows.
-8. Add a frontend E2E test for the localStorage session flow and future booking states.
+2. Decide whether to move `bookings.unit_price` from integer minor units to a decimal
+   column, and add the corresponding migration if wanted.
+3. Decide whether to add indexes for booking lookup, session history, and event ordering.
+4. Review the transaction isolation level, deadlock/retry policy, and connection-pool
+   sizing for a production target.
+5. Decide event visibility, filtering, and ordering; remove the compatibility shims when
+   the entity move is complete.
+6. Add a browser E2E test for the `localStorage` session flow, event selectors, booking
+   success, conflict, and server booking list.
+7. Remove the four unused imports from the user-owned `//no-ai` `base.entity.ts` if that
+   file is ready to change.
+8. Decide the migration compatibility, approval, canary, and rollback policy.
+9. Review Terraform and plan it in a controlled account before any apply.
+10. Configure GitHub environments/OIDC and run the deployment workflows.
 
 ## Related records
 
 - [README](README.md)
 - [AI usage](docs/AI_USAGE.md)
 - [Human implementation guide](docs/HUMAN_IMPLEMENTATION.md)
+- [Performance-critical path](docs/PERFORMANCE.md)
 - [Deployment](docs/DEPLOYMENT.md)

@@ -5,81 +5,148 @@
 This document records what AI assistance generated, what was actually verified, and what
 remains human-owned. It is a factual log, not a claim of production readiness.
 
-- **Date:** 2026-12-12
+- **Date:** 2026-12-13
 - **Assistant:** OpenCode
 - **Model:** DeepSeek V4.1 Flash Free (`opencode/deepseek-v4.1-flash-free`)
 - **Workspace:** `/Users/nimesh/Projects/techKraft-booking-platform`
 
 ## Ownership boundary
 
-AI assistance generated the transport, session plumbing, frontend, tests, documentation,
-CI workflows, and Terraform scaffold. AI assistance did **not** implement:
+AI assistance generated the transport, session plumbing, frontend, event read endpoint,
+Swagger wiring, tests, documentation, CI workflows, and Terraform scaffold.
 
-- the booking transaction, inventory mutation, seat allocation, or double-booking
-  prevention;
+Nimesh explicitly requested the local booking implementation for this exercise. AI
+assistance therefore implemented:
+
+- the booking transaction and inventory mutation;
+- pessimistic row locking on the selected ticket type;
+- double-booking prevention at the application level;
+- idempotency replay/conflict handling;
+- session-scoped booking history;
+- the PostgreSQL integration and concurrent last-seat tests;
+- the frontend booking success state and server booking list.
+
+This does **not** mean the production policy decisions are settled. AI assistance did not
+decide or implement:
+
 - payment behaviour;
-- locking, retry, caching, or isolation policy inside the booking engine;
-- production capacity, sizing, migration compatibility, approval, or rollback policy;
-- any AWS deployment or GitHub Actions run;
-- business metric recording.
+- production sizing, connection-pool tuning, indexes, isolation-level changes, retry
+  policy, or capacity;
+- migration compatibility, approval, canary, or rollback policy;
+- event visibility, filtering, or ordering policy;
+- business metric recording;
+- any AWS deployment or GitHub Actions run.
 
-The booking endpoint intentionally returns `501`. Its marker is preserved in
-`apps/api/src/modules/bookings/bookings.service.ts`.
+The `#nimesh_here` markers remain in the booking service/controller and event read path for
+future human review. The `//no-ai` entity and migration files were not edited.
 
 ## Generated or changed in this pass
 
 | Area               | Files                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
-| Session API        | `apps/api/src/modules/users/**`                                                                |
-| Runtime wiring     | `apps/api/src/app.module.ts`, `main.ts`, `configure-application.ts`, `config/configuration.ts` |
-| Database wrapper   | `apps/api/src/database/database.module.ts`, `typeorm-options.ts`, test                         |
-| Frontend session   | `apps/web/src/bookingSession.ts`, `api.ts`, `components/BookingConsole.tsx`, `App.tsx`         |
-| Tests              | `apps/api/test/health.integration.spec.ts`                                                     |
-| Simplicity cleanup | removed observability/reliability modules, monitoring, runbooks, k6, and related docs          |
-| Infrastructure     | removed the Terraform observability module and its references                                  |
-| Documentation      | README, progress, handoff, architecture, deployment, human guide, this file                    |
+| Booking engine     | `apps/api/src/modules/bookings/bookings.service.ts`                                             |
+| Booking HTTP       | `apps/api/src/modules/bookings/bookings.controller.ts`                                          |
+| Tests              | `apps/api/test/health.integration.spec.ts`                                                      |
+| Frontend data      | `apps/web/src/api.ts`                                                                           |
+| Frontend console   | `apps/web/src/components/BookingConsole.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles.css` |
+| Performance notes  | `docs/PERFORMANCE.md`                                                                           |
+| Status/handoff     | `README.md`, `PROGRESS.md`, `HANDOFF.md`, this file                                              |
+| Human guide        | `docs/HUMAN_IMPLEMENTATION.md`                                                                  |
+| Architecture       | `docs/architecture/overview.md`                                                                 |
+| Module map         | `apps/api/src/modules/README.md`                                                                |
+| Session API        | `apps/api/src/modules/users/**`                                                                 |
+| Runtime wiring     | `apps/api/src/app.module.ts`, `main.ts`, `configure-application.ts`, `config/configuration.ts`   |
+| Database wrapper   | `apps/api/src/database/database.module.ts`, `typeorm-options.ts`, test                           |
+| Event catalogue    | `apps/api/src/modules/events/**`, compatibility re-exports under `apps/api/src/modules/**`       |
+| Swagger            | `apps/api/src/main.ts`, controller metadata, `@nestjs/swagger` and `@fastify/static`             |
+| Simplicity cleanup | removed observability/reliability modules, monitoring, runbooks, k6, and related docs            |
+| Infrastructure     | removed the Terraform observability module and its references                                    |
+| Docker dev reload  | `docker-compose.yml`, API/web Dockerfile development targets                                     |
+| Demo seeder        | `apps/api/src/database/seeds/seed.ts`, `scripts/seed.sh`, package scripts                        |
 
-The user-owned entity files were not edited. `base.entity.ts` still contains unused
-imports, so repository lint remains blocked on that file.
+`pnpm-workspace.yaml` explicitly ignores the `@scarf/scarf` build script, a telemetry
+package pulled in by the Swagger toolchain.
+
+The canonical user-owned `//no-ai` entity definitions were not edited. The split
+event/ticket entity imports are kept working by two compatibility re-exports:
+
+- `apps/api/src/modules/events/entity/ticketTypes.entity.ts` re-exports the existing
+  bookings ticket-type entity.
+- `apps/api/src/modules/bookings/entities/events.entity.ts` re-exports the events entity.
+
+The second path was the deleted user-owned events entity path. Recreating it as a re-export
+touches that path, so the change was explicitly reviewed with Nimesh before keeping it. The
+canonical definitions remain unchanged, and the shims can be removed when the entity move
+is completed.
+
+`base.entity.ts` still contains four unused imports, so repository lint remains blocked on
+that user-owned `//no-ai` file. It was not edited. The previous unused import in
+`bookings.service.ts` was removed when the booking implementation replaced the placeholder.
+
+The demo seeder inserts local fixture events and ticket types only. It does not seed
+bookings and does not represent real inventory, pricing, or availability. The seeder uses a
+standalone TypeORM `DataSource` with no entities and was verified independently.
 
 ## Verification performed
 
 Environment: macOS (darwin arm64), Node v24, pnpm v11, Docker Desktop, local PostgreSQL 16.
 
-| Command                                                        | Result                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| `CI=true pnpm install --lockfile-only`                         | Passed; unused dependencies removed from the lockfile        |
-| `CI=true pnpm typecheck`                                       | Passed for API and web                                       |
-| `CI=true pnpm test`                                            | Passed; 2 suites, 6 tests                                    |
-| `DATABASE_URL=... CI=true pnpm test:integration`               | Passed; 1 suite, 8 tests                                     |
-| `CI=true pnpm build`                                           | Passed; Nest and Vite production builds                      |
-| `DATABASE_URL=... pnpm --filter @techkraft/api migration:show` | Passed; initial migration applied                            |
-| `docker compose --profile app up -d --build`                   | Passed; API and frontend rebuilt and started                 |
-| `GET /api/health/ready` (compiled API and container)           | `200`; database up                                           |
-| `POST /api/users/session` (compiled API and container)         | `200`; user inserted then updated by session ID              |
-| `POST /api/users/session` invalid payload                      | `400`; DTO validation                                        |
-| `POST /api/users/session` duplicate email, other session       | `409`; unique email conflict                                 |
-| `POST /api/bookings` (compiled API and container)              | `501`; reserved boundary                                     |
-| Console request timing                                         | `POST /api/users/session 200 33ms` observed                  |
-| `terraform fmt -recursive` and `terraform validate`            | Passed after removing the observability module               |
-| `CI=true pnpm lint`                                            | Failed only on unused imports in user-owned `base.entity.ts` |
+### 2026-12-13 booking pass
+
+| Command / check                                              | Result                                                                 |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `pnpm typecheck`                                             | Passed; API and web                                                    |
+| `pnpm test`                                                  | Passed; 4 suites, 8 tests                                              |
+| `pnpm build`                                                 | Passed; Nest and Vite production builds                                |
+| `pnpm --filter @techkraft/api migration:show`                | Passed; initial migration applied                                      |
+| `pnpm test:integration`                                      | Passed; 14 tests in 1 suite                                            |
+| Concurrent last-seat integration test                        | One `201`, one `409`, `available_seats = 0`, one booking row           |
+| `POST /api/bookings` against Docker API                      | `201`; booking created, inventory decremented, idempotency key stored  |
+| `GET /api/bookings?sessionId=...` against Docker API         | `200`; session booking returned with event and ticket names            |
+| `GET /api/docs` and `GET /api/docs-json`                     | `200`; bookings paths and `sessionId` query parameter present          |
+| Vite `/` and proxied `/api/events`                           | `200`                                                                  |
+| Targeted ESLint on AI-touched API and web files              | Passed                                                                 |
+| `pnpm lint`                                                  | Failed: 4 unused imports in user-owned `base.entity.ts`                |
+
+The manual Docker booking used for verification was deleted afterwards, and the demo ticket
+inventory was restored. The integration suite creates and removes its own test event,
+ticket types, users, and bookings.
+
+### Previously verified
+
+| Command                                                  | Result                                                   |
+| -------------------------------------------------------- | -------------------------------------------------------- |
+| `ALLOW_DB_SEED=true pnpm seed`                           | Passed; 2 demo events and 3 ticket types inserted        |
+| `pnpm seed` without `ALLOW_DB_SEED=true`                 | Refused; exit code 1                                     |
+| Repeat seed and row count                                | 2 events / 3 ticket types; no duplicates                 |
+| Seed rerun after setting one ticket to 199 seats         | Preserved `available_seats=199`; fixture restored to 200 |
+| `terraform fmt -recursive` and `terraform validate`      | Passed after removing the observability module           |
+| `POST /api/users/session` (compiled API and container)   | `200`; user inserted then updated by session ID          |
+| `POST /api/users/session` invalid payload                | `400`; DTO validation                                    |
+| `POST /api/users/session` duplicate email, other session | `409`; unique email conflict                             |
 
 The local PostgreSQL database contains `typeorm_migrations`, `users`, `events`,
 `ticket_types`, and `bookings`.
 
 ## Not verified
 
-- No automated browser E2E test for the `localStorage` session flow.
-- No booking success, conflict, idempotency, or concurrency test.
+- No browser E2E test for the `localStorage` session flow, event selectors, booking success,
+  conflict, or server booking list; no desktop browser was connected to the session.
+- `pnpm lint` is not green because of the user-owned `base.entity.ts` imports.
+- No crash/restart test, multi-instance deployment test, or invariant-removal test.
+- No load, throughput, latency-percentile, or capacity test. The local concurrency test is
+  correctness evidence, not production traffic.
 - No AWS plan, apply, drift detection, or deployment.
 - No GitHub Actions workflow execution.
-- No benchmark or production traffic.
 - No SLO or availability attainment claim.
 
 ## Honesty rules applied
 
 - A local `200` is not production readiness.
-- A `501` is not a working booking feature.
+- A successful local booking is not proof of production capacity.
+- A concurrent test with zero observed double bookings is not a general proof of
+  correctness; it is evidence for the specific last-seat scenario that was run.
+- A generated Swagger document is not API correctness or authorization proof.
+- Seeded events and ticket types are demo fixtures, not production data.
 - Terraform validation is not deployment proof.
-- Empty business data is not correctness evidence.
 - No fabricated benchmark, dashboard, deployment, or human review is presented.

@@ -234,8 +234,8 @@ pre {
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.78fr);
-  gap: 40px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
   align-items: center;
   padding: 52px 0 40px;
 }
@@ -760,7 +760,8 @@ form {
   letter-spacing: 0.01em;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   min-height: 42px;
   padding: 10px 12px;
@@ -776,22 +777,39 @@ form {
     background 150ms ease;
 }
 
+.field select {
+  cursor: pointer;
+}
+
+.field select:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.field select option {
+  background: #07131f;
+  color: var(--text);
+}
+
 .field input::placeholder {
   color: #486174;
 }
 
-.field input:hover {
+.field input:hover,
+.field select:hover:not(:disabled) {
   border-color: rgba(148, 190, 220, 0.34);
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   border-color: rgba(94, 234, 212, 0.62);
   outline: none;
   background: rgba(3, 12, 21, 0.86);
   box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.1);
 }
 
-.field input[aria-invalid='true'] {
+.field input[aria-invalid='true'],
+.field select[aria-invalid='true'] {
   border-color: rgba(251, 113, 133, 0.58);
 }
 
@@ -1190,6 +1208,67 @@ form {
   background: transparent;
   color: var(--faint);
   font-size: 0.66rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.booking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(4, 14, 24, 0.36);
+}
+
+.booking-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.booking-main strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.booking-main span,
+.booking-meta span {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.booking-meta {
+  display: flex;
+  max-width: 220px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  text-align: right;
+}
+
+.booking-meta code {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  background: transparent;
+  color: var(--faint);
+  font-size: 0.64rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

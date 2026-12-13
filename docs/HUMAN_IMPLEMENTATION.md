@@ -2,80 +2,121 @@
 
 ## Current state
 
-| Area                            | State                                          |
-| ------------------------------- | ---------------------------------------------- |
-| API transport                   | Working NestJS/Fastify app                     |
-| Frontend console                | Working React console; shows real HTTP results |
-| Browser session                 | `localStorage` plus `POST /api/users/session`  |
-| Users table                     | Persisted by session ID                        |
-| Health                          | Liveness and database-backed readiness         |
-| Booking endpoint                | `POST /api/bookings` returns `501`             |
-| Booking transaction/concurrency | None                                           |
-| Idempotency                     | Contract field only                            |
-| Payments                        | None                                           |
-| Migration runner                | TypeORM configured; guarded expand-only runner |
-| AWS deployment                  | Terraform scaffold only; not applied           |
+| Area                            | State                                                                                     |
+| ------------------------------- | ----------------------------------------------------------------------------------------- |
+| API transport                   | Working NestJS/Fastify app                                                                |
+| Frontend console                | Working React console; shows real HTTP results and server-backed bookings                 |
+| Browser session                 | `localStorage` plus `POST /api/users/session`                                             |
+| Users table                     | Persisted by session ID                                                                   |
+| Event catalogue                 | `GET /api/events` returns events with nested ticket types                                 |
+| Swagger                         | `/api/docs` and `/api/docs-json` generated from controllers                               |
+| Frontend event picker           | Event/ticket selectors load from `GET /api/events`; sold-out options are disabled          |
+| Health                          | Liveness and database-backed readiness                                                    |
+| Booking endpoint                | `POST /api/bookings` implemented with a TypeORM transaction and row lock                  |
+| Booking history                 | `GET /api/bookings?sessionId=...` scoped to the browser session                           |
+| Booking transaction/concurrency | `pessimistic_write` lock on the selected ticket type; rollback on failure                 |
+| Idempotency                     | Unique key; same-payload replay returns the existing booking; different payload -> `409`  |
+| Payments                        | None                                                                                      |
+| Migration runner                | TypeORM configured; guarded expand-only runner                                            |
+| Entity layout                   | Event entity in `modules/events`; ticket type in `modules/bookings`; compatibility shims   |
+| Demo seed data                  | Guarded local events/ticket types via `pnpm seed`                                         |
+| AWS deployment                  | Terraform scaffold only; not applied                                                      |
 
-## What Nimesh owns
+The booking implementation exists because Nimesh explicitly requested it for this exercise.
+The reserved markers remain for review, and the production policy decisions below are still
+open.
+
+## What Nimesh still owns
 
 1. Booking schema constraints, indexes, status values, and money representation.
-2. Transaction boundary, isolation level, locking/conditional-write strategy, and
-   deadlock handling.
-3. Inventory mutation and sold-out semantics.
-4. Idempotency scope, storage, expiry, conflict semantics, and retry policy.
+2. Production isolation level, locking/conditional-write strategy, deadlock handling, and
+   retry policy.
+3. Production inventory semantics and database-level invariant enforcement.
+4. Idempotency expiry, cleanup, replay/conflict policy at production scale, and interaction
+   with retries.
 5. Payment behaviour.
-6. Correctness, concurrency, crash, and idempotency tests.
-7. Migration compatibility, approval, and rollback policy.
-8. Production sizing, pooling, autoscaling, and capacity.
-9. AWS account/state/TLS/DNS/security decisions and deployment.
+6. Crash/restart, multi-instance, and invariant-removal tests.
+7. Migration compatibility, approval, canary, and rollback policy.
+8. Event visibility, filtering, ordering, and response-exposure policy.
+9. Production sizing, pooling, autoscaling, capacity, indexes, and cost.
+10. AWS account/state/TLS/DNS/security decisions and deployment.
 
-The `users` session endpoint is implemented. It is not authentication. The booking
-transaction still needs to decide whether to use the persisted user ID or keep the
-customer snapshot in the request.
+The `users` session endpoint is implemented. It is not authentication.
+
+## Current booking implementation
+
+`apps/api/src/modules/bookings/bookings.service.ts`:
+
+1. Normalizes the request and validates the positive quantity.
+2. Checks the unique idempotency key outside the transaction for a replay.
+3. Opens a TypeORM `QueryRunner` and calls `startTransaction()`.
+4. Locks the selected `ticket_types` row with `pessimistic_write`.
+5. Verifies the ticket type belongs to the selected event.
+6. Checks `available_seats >= quantity`.
+7. Upserts the browser-session user.
+8. Decrements `available_seats` and inserts the booking.
+9. Commits, or rolls back on any failure.
+
+`bookings.unit_price` is an integer column, so the service stores minor units (cents).
+Changing that representation is a separate schema decision.
+
+The HTTP boundary is `bookings.controller.ts`. `GET /api/bookings` requires a `sessionId`
+and returns up to 20 bookings for that session. The session ID is not authentication.
+
+## Event catalogue
+
+`GET /api/events` reads the existing events and ticket types. It returns events ordered by
+start time with each event's ticket types ordered by price. It is a simple read model; it
+does not reserve inventory or perform a booking transaction.
+
+The frontend uses this endpoint for its event and ticket-type selectors. The first event
+with available inventory is selected automatically, and ticket types with zero available
+seats are disabled. The response is not a guarantee that inventory will still be available
+when a booking is attempted.
+
+Decide whether the endpoint should filter past events, hide unpublished events, limit the
+response, round or format prices, expose `totalSeats`, or return a narrower ticket-type
+shape. Preserve the markers in `events.repo.ts` and `events.service.ts` until that work is
+complete.
 
 ## Schema review points
 
-- `ticket_types.price` is `decimal(10,2)` while `bookings.unit_price` is `int`. Record the
-  intended unit and make it consistent.
-- `ticket_types.available_seats` has no non-negative check.
+- `ticket_types.price` is `decimal(10,2)` while `bookings.unit_price` is `int`. The current
+  service stores minor units. Decide whether to keep that convention or migrate the column.
+- `ticket_types.available_seats` has no non-negative check. The service checks before
+  decrementing, but a database constraint would provide defence in depth.
 - `bookings.status` has no enum/check constraint.
 - Cascade deletes on bookings, users, and ticket types need a deliberate policy.
 - Decide whether `events.ends_at` is nullable and how it is validated.
-- Confirm indexes for booking lookup and idempotency.
+- Confirm indexes for booking history, ticket-type event lookup, and event ordering.
+- Decide whether the row lock is sufficient for the production isolation and retry policy.
 
-Do not rely on application checks alone for oversell prevention. The database must enforce
-or detect the invariant.
+Do not rely on application checks alone for a production oversell guarantee. The database
+should enforce or detect the invariant.
 
-## Implement the booking transaction
+## Required further evidence
 
-In `apps/api/src/modules/bookings/bookings.service.ts`, replace
-`NotImplementedException` with the human-owned transaction. Preserve the marker until the
-work is complete.
+The current integration tests cover:
 
-Decide:
+- a successful booking and inventory decrement;
+- idempotent replay with the same payload;
+- idempotency-key conflict with a different payload;
+- event/ticket-type mismatch;
+- a sold-out ticket type;
+- a session-scoped booking list;
+- two concurrent requests for the last seat: one `201`, one `409`, zero remaining seats,
+  and one booking row.
 
-- what is read and written inside the transaction;
-- what locks or conditional writes are used;
-- what isolation level is required;
-- what happens on conflict, deadlock, serialization failure, or timeout;
-- whether the idempotency record is written in the same transaction as the booking;
-- how duplicate requests are detected before allocating inventory;
-- what is returned for a replay versus a conflict;
-- what happens if the process dies after commit but before the response.
+Still needed for a production claim:
 
-## Add correctness tests
-
-Required evidence:
-
-- concurrent requests for one remaining ticket: exactly one succeeds and inventory never
-  goes negative;
-- idempotent replay allocates once and returns a stable outcome;
-- key conflict with a different payload returns the defined conflict;
-- crash/restart leaves no partial booking;
+- crash/restart test showing no partial booking;
 - multi-instance test against a shared PostgreSQL database;
-- invariant-removal test that fails when concurrency control is removed.
+- invariant-removal test that fails when concurrency control is removed;
+- load/throughput/latency evidence appropriate to the target;
+- database constraint tests for negative inventory and status;
+- browser E2E test.
 
-A short local run with zero observed double bookings is not proof.
+A local run with zero observed double bookings is not general proof.
 
 ## Migration policy
 
@@ -99,6 +140,39 @@ pnpm --filter @techkraft/api migration:generate src/database/migrations/Name
 `scripts/migrate.sh` fails closed unless `ALLOW_DB_MIGRATIONS=true` and
 `MIGRATION_KIND=expand` are set. Do not run destructive DDL from CI by default.
 
+## Seed data
+
+`pnpm seed` runs a small TypeORM `DataSource` script because TypeORM has no built-in
+seeder command. It requires `ALLOW_DB_SEED=true` and `DATABASE_URL`.
+
+```bash
+set -a; source .env; set +a
+ALLOW_DB_SEED=true pnpm seed
+```
+
+The seeder inserts two local demo events and three ticket types with fixed UUIDs. It does
+not insert bookings. Re-running it does not duplicate rows and does not reset
+`available_seats`. The seed values are local fixtures, not real inventory or pricing data.
+The frontend reads these rows through `GET /api/events`; an empty database produces an
+empty event picker. Do not run the seeder against production. Update or remove the fixture
+definitions if the schema or demo scenario changes.
+
+## Entity compatibility shims
+
+The event entity is canonical in `apps/api/src/modules/events/entity/events.entity.ts`.
+The ticket type entity remains canonical in
+`apps/api/src/modules/bookings/entities/ticketTypes.entity.ts`.
+
+Two re-exports keep existing imports working:
+
+- `apps/api/src/modules/events/entity/ticketTypes.entity.ts` re-exports the bookings
+  ticket-type entity.
+- `apps/api/src/modules/bookings/entities/events.entity.ts` re-exports the events entity.
+
+The canonical `//no-ai` definitions were not changed. Nimesh approved keeping these shims
+so type-checking and TypeORM CLI commands work. Do not create duplicate entity classes with
+the same table mapping. Remove the shims when the entity move is completed.
+
 ## Infrastructure and deployment
 
 - Review every Terraform module, especially security groups, IAM, secrets, TLS, NAT, RDS,
@@ -111,12 +185,19 @@ pnpm --filter @techkraft/api migration:generate src/database/migrations/Name
 
 ## Acceptance checklist
 
+- [x] Booking transaction commits atomically or not at all.
+- [x] Concurrent same-inventory test proves no oversell in the tested scenario.
+- [x] Idempotent replay allocates once.
+- [x] Same-key/different-payload conflict returns `409`.
+- [x] Session-scoped booking history is available.
+- [x] Integration/concurrency tests run locally against PostgreSQL.
 - [ ] Schema and constraints reviewed.
-- [ ] Booking transaction commits atomically or not at all.
-- [ ] Concurrent same-inventory test proves no oversell.
-- [ ] Idempotent replay allocates once.
+- [ ] Money representation and status values approved.
+- [ ] Event catalogue visibility, filtering, ordering, and response fields reviewed.
+- [ ] Compatibility shims reviewed or removed.
 - [ ] Crash/restart test shows no partial booking.
-- [ ] Integration/concurrency tests run in CI against PostgreSQL.
+- [ ] Multi-instance test against shared PostgreSQL.
+- [ ] Browser E2E test covers the `localStorage` flow.
 - [ ] Migration compatibility and rollback policy approved.
 - [ ] Terraform reviewed and planned.
 - [ ] GitHub environment and OIDC role configured.
@@ -127,6 +208,9 @@ pnpm --filter @techkraft/api migration:generate src/database/migrations/Name
 | File                                                | Purpose                                                |
 | --------------------------------------------------- | ------------------------------------------------------ |
 | `apps/api/src/modules/bookings/bookings.service.ts` | Booking transaction and business metric recording      |
+| `apps/api/src/modules/bookings/bookings.controller.ts` | Session booking list boundary                       |
+| `apps/api/src/modules/events/events.repo.ts`        | Event visibility, filtering, and ordering policy       |
+| `apps/api/src/modules/events/events.service.ts`     | Event read-model policy                                |
 | `infra/terraform/environments/production/main.tf`   | Provisional pool values                                |
 | `infra/terraform/modules/networking/main.tf`        | NAT topology/cost                                      |
 | `infra/terraform/modules/ecs/main.tf`               | Task sizing and autoscaling thresholds                 |
@@ -136,7 +220,8 @@ pnpm --filter @techkraft/api migration:generate src/database/migrations/Name
 
 ## What not to do
 
-- Do not implement booking logic by guessing at product semantics.
+- Do not change the money representation or schema without a deliberate migration decision.
+- Do not treat seeded events or ticket types as real inventory, availability, or pricing.
 - Do not add Redis, Kafka, Kubernetes, WebSockets, or microservices without explicit
   permission.
 - Do not claim zero double bookings from a short local run.
