@@ -12,8 +12,8 @@ import {
 /**
  * Transport identity captured before the booking step.
  *
- * This is not authentication and it is not a persisted user record. The future users
- * module and the booking transaction must decide how to resolve or create the user.
+ * This is not authentication. The booking service upserts a user by session ID inside the
+ * booking transaction; production identity policy remains human-owned.
  */
 export class BookingCustomerDto {
   @IsString()
@@ -34,9 +34,9 @@ export class BookingCustomerDto {
 /**
  * Transport contract only.
  *
- * Quantity limits, sold-out rules, idempotency scope, and all other business
- * constraints belong to the human-owned booking implementation. Do not add policy
- * limits here without an explicit product decision.
+ * Sold-out rules, idempotency scope, and other business constraints live in the booking
+ * service. Production policy limits remain human-owned; do not add them here without an
+ * explicit product decision.
  */
 export class CreateBookingDto {
   @IsString()

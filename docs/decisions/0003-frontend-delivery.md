@@ -9,7 +9,7 @@
 
 The frontend is a thin client for the booking API. The assignment requires React with
 Vite and TypeScript. It must be deployable as static assets, must not couple to backend
-internals, and must not invent a booking UI flow that implies unimplemented business
+internals, and must not invent a booking UI flow that implies unsupported business
 behaviour.
 
 ## Requirements
@@ -19,7 +19,7 @@ behaviour.
 - Local development independent of Docker.
 - Static production delivery through a private S3 bucket and CloudFront OAC.
 - No WebSockets, server-side rendering, or a second API surface.
-- Clear separation from the human-owned booking transaction.
+- Clear separation between the frontend and the booking transaction.
 
 ## Alternatives considered
 

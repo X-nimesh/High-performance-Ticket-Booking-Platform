@@ -7,7 +7,7 @@ remains human-owned. It is a factual log, not a claim of production readiness.
 
 - **Date:** 2026-12-13
 - **Assistant:** OpenCode
-- **Model:** DeepSeek V4.1 Flash Free (`opencode/deepseek-v4.1-flash-free`)
+- **Model:** DeepSeek V4.1 Flash (`opencode-go/deepseek-v4.1-flash`)
 - **Workspace:** `/Users/nimesh/Projects/techKraft-booking-platform`
 
 ## Ownership boundary
@@ -23,7 +23,7 @@ assistance therefore implemented:
 - double-booking prevention at the application level;
 - idempotency replay/conflict handling;
 - session-scoped booking history;
-- the PostgreSQL integration and concurrent last-seat tests;
+- the PostgreSQL integration, concurrent last-seat, and concurrent same-key tests;
 - the frontend booking success state and server booking list.
 
 This does **not** mean the production policy decisions are settled. AI assistance did not
@@ -42,27 +42,30 @@ future human review. The `//no-ai` entity and migration files were not edited.
 
 ## Generated or changed in this pass
 
-| Area               | Files                                                                                          |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| Booking engine     | `apps/api/src/modules/bookings/bookings.service.ts`                                             |
-| Booking HTTP       | `apps/api/src/modules/bookings/bookings.controller.ts`                                          |
-| Tests              | `apps/api/test/health.integration.spec.ts`                                                      |
-| Frontend data      | `apps/web/src/api.ts`                                                                           |
-| Frontend console   | `apps/web/src/components/BookingConsole.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles.css` |
-| Performance notes  | `docs/PERFORMANCE.md`                                                                           |
-| Status/handoff     | `README.md`, `PROGRESS.md`, `HANDOFF.md`, this file                                              |
-| Human guide        | `docs/HUMAN_IMPLEMENTATION.md`                                                                  |
-| Architecture       | `docs/architecture/overview.md`                                                                 |
-| Module map         | `apps/api/src/modules/README.md`                                                                |
-| Session API        | `apps/api/src/modules/users/**`                                                                 |
-| Runtime wiring     | `apps/api/src/app.module.ts`, `main.ts`, `configure-application.ts`, `config/configuration.ts`   |
-| Database wrapper   | `apps/api/src/database/database.module.ts`, `typeorm-options.ts`, test                           |
-| Event catalogue    | `apps/api/src/modules/events/**`, compatibility re-exports under `apps/api/src/modules/**`       |
-| Swagger            | `apps/api/src/main.ts`, controller metadata, `@nestjs/swagger` and `@fastify/static`             |
-| Simplicity cleanup | removed observability/reliability modules, monitoring, runbooks, k6, and related docs            |
-| Infrastructure     | removed the Terraform observability module and its references                                    |
-| Docker dev reload  | `docker-compose.yml`, API/web Dockerfile development targets                                     |
-| Demo seeder        | `apps/api/src/database/seeds/seed.ts`, `scripts/seed.sh`, package scripts                        |
+| Area               | Files                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Booking engine     | `apps/api/src/modules/bookings/bookings.service.ts`                                                                |
+| Booking HTTP       | `apps/api/src/modules/bookings/bookings.controller.ts`                                                             |
+| Booking validation | `apps/api/src/modules/bookings/dto/create-booking.dto.ts`                                                          |
+| Tests              | `apps/api/test/health.integration.spec.ts`                                                                         |
+| Frontend data      | `apps/web/src/api.ts`                                                                                              |
+| Frontend console   | `apps/web/src/components/BookingConsole.tsx`, `components/ResponsePanel.tsx`, `status.ts`, `App.tsx`, `styles.css` |
+| Performance notes  | `docs/PERFORMANCE.md`                                                                                              |
+| Status/handoff     | `README.md`, `PROGRESS.md`, `HANDOFF.md`, this file                                                                |
+| Human guide        | `docs/HUMAN_IMPLEMENTATION.md`                                                                                     |
+| Architecture       | `docs/architecture/overview.md`                                                                                    |
+| Decision records   | `docs/decisions/**`                                                                                                |
+| Module map         | `apps/api/src/modules/README.md`                                                                                   |
+| Repo instructions  | `AGENTS.md` current implementation boundary                                                                        |
+| Session API        | `apps/api/src/modules/users/**`                                                                                    |
+| Runtime wiring     | `apps/api/src/app.module.ts`, `main.ts`, `configure-application.ts`, `config/configuration.ts`                     |
+| Database wrapper   | `apps/api/src/database/database.module.ts`, `typeorm-options.ts`, test                                             |
+| Event catalogue    | `apps/api/src/modules/events/**`, compatibility re-exports under `apps/api/src/modules/**`                         |
+| Swagger            | `apps/api/src/main.ts`, controller metadata, `@nestjs/swagger` and `@fastify/static`                               |
+| Simplicity cleanup | removed observability/reliability modules, monitoring, runbooks, k6, and related docs                              |
+| Infrastructure     | removed the Terraform observability module and its references                                                      |
+| Docker dev reload  | `docker-compose.yml`, API/web Dockerfile development targets                                                       |
+| Demo seeder        | `apps/api/src/database/seeds/seed.ts`, `scripts/seed.sh`, package scripts                                          |
 
 `pnpm-workspace.yaml` explicitly ignores the `@scarf/scarf` build script, a telemetry
 package pulled in by the Swagger toolchain.
@@ -93,20 +96,21 @@ Environment: macOS (darwin arm64), Node v24, pnpm v11, Docker Desktop, local Pos
 
 ### 2026-12-13 booking pass
 
-| Command / check                                              | Result                                                                 |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `pnpm typecheck`                                             | Passed; API and web                                                    |
-| `pnpm test`                                                  | Passed; 4 suites, 8 tests                                              |
-| `pnpm build`                                                 | Passed; Nest and Vite production builds                                |
-| `pnpm --filter @techkraft/api migration:show`                | Passed; initial migration applied                                      |
-| `pnpm test:integration`                                      | Passed; 14 tests in 1 suite                                            |
-| Concurrent last-seat integration test                        | One `201`, one `409`, `available_seats = 0`, one booking row           |
-| `POST /api/bookings` against Docker API                      | `201`; booking created, inventory decremented, idempotency key stored  |
-| `GET /api/bookings?sessionId=...` against Docker API         | `200`; session booking returned with event and ticket names            |
-| `GET /api/docs` and `GET /api/docs-json`                     | `200`; bookings paths and `sessionId` query parameter present          |
-| Vite `/` and proxied `/api/events`                           | `200`                                                                  |
-| Targeted ESLint on AI-touched API and web files              | Passed                                                                 |
-| `pnpm lint`                                                  | Failed: 4 unused imports in user-owned `base.entity.ts`                |
+| Command / check                                      | Result                                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| `pnpm typecheck`                                     | Passed; API and web                                                    |
+| `pnpm test`                                          | Passed; 4 suites, 8 tests                                              |
+| `pnpm build`                                         | Passed; Nest and Vite production builds                                |
+| `pnpm --filter @techkraft/api migration:show`        | Passed; initial migration applied                                      |
+| `pnpm test:integration`                              | Passed; 15 tests in 1 suite                                            |
+| Concurrent last-seat integration test                | One `201`, one `409`, `available_seats = 0`, one booking row           |
+| Concurrent same-key integration test                 | Two `201`, same booking ID, one replay, `available_seats = 0`, one row |
+| `POST /api/bookings` against Docker API              | `201`; booking created, inventory decremented, idempotency key stored  |
+| `GET /api/bookings?sessionId=...` against Docker API | `200`; session booking returned with event and ticket names            |
+| `GET /api/docs` and `GET /api/docs-json`             | `200`; bookings paths and `sessionId` query parameter present          |
+| Vite `/` and proxied `/api/events`                   | `200`                                                                  |
+| Targeted ESLint on AI-touched API and web files      | Passed                                                                 |
+| `pnpm lint`                                          | Failed: 4 unused imports in user-owned `base.entity.ts`                |
 
 The manual Docker booking used for verification was deleted afterwards, and the demo ticket
 inventory was restored. The integration suite creates and removes its own test event,

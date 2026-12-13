@@ -7,10 +7,10 @@
 
 ## Context
 
-The API must expose a validated booking contract and health endpoints. The booking
-transaction itself is reserved for the human owner. Framework choice affects validation
-ergonomics, plugin compatibility, and how easy it is to keep transport code out of the
-booking engine.
+The API must expose a validated booking contract and health endpoints. A local booking
+transaction exists at Nimesh's explicit request; production transaction policy remains
+human-owned. Framework choice affects validation ergonomics, plugin compatibility, and how
+easy it is to keep transport code out of the booking engine.
 
 ## Requirements
 

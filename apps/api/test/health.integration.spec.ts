@@ -16,6 +16,7 @@ describeWithDatabase('API integration (requires PostgreSQL)', () => {
   let otherEventId: string;
   let testTicketTypeId: string;
   let lastSeatTicketTypeId: string;
+  let sameKeyTicketTypeId: string;
   let soldOutTicketTypeId: string;
 
   const bookingKeyPrefix = 'integration-booking-';
@@ -59,6 +60,7 @@ describeWithDatabase('API integration (requires PostgreSQL)', () => {
     otherEventId = randomUUID();
     testTicketTypeId = randomUUID();
     lastSeatTicketTypeId = randomUUID();
+    sameKeyTicketTypeId = randomUUID();
     soldOutTicketTypeId = randomUUID();
 
     const startsAt = new Date(Date.now() + 86_400_000);
@@ -104,6 +106,12 @@ describeWithDatabase('API integration (requires PostgreSQL)', () => {
       `INSERT INTO "ticket_types"
          ("id", "name", "price", "total_seats", "available_seats", "event_id")
        VALUES ($1, $2, $3, $4, $5, $6)`,
+      [sameKeyTicketTypeId, 'Integration Same Key', 60, 1, 1, testEventId],
+    );
+    await dataSource.query(
+      `INSERT INTO "ticket_types"
+         ("id", "name", "price", "total_seats", "available_seats", "event_id")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [soldOutTicketTypeId, 'Integration Sold Out', 25, 1, 0, testEventId],
     );
   });
@@ -120,12 +128,11 @@ describeWithDatabase('API integration (requires PostgreSQL)', () => {
       const ticketTypeIds = [
         testTicketTypeId,
         lastSeatTicketTypeId,
+        sameKeyTicketTypeId,
         soldOutTicketTypeId,
       ].filter(Boolean);
       if (ticketTypeIds.length > 0) {
-        await dataSource.query(`DELETE FROM "ticket_types" WHERE "id" = ANY($1)`, [
-          ticketTypeIds,
-        ]);
+        await dataSource.query(`DELETE FROM "ticket_types" WHERE "id" = ANY($1)`, [ticketTypeIds]);
       }
 
       const eventIds = [testEventId, otherEventId].filter(Boolean);
@@ -356,6 +363,32 @@ describeWithDatabase('API integration (requires PostgreSQL)', () => {
     const count = await dataSource.query(
       `SELECT COUNT(*)::int AS "count" FROM "bookings" WHERE "ticket_type_id" = $1`,
       [lastSeatTicketTypeId],
+    );
+    expect(count[0].count).toBe(1);
+  });
+
+  it('replays a concurrent request with the same idempotency key', async () => {
+    const payload = bookingPayload({ ticketTypeId: sameKeyTicketTypeId });
+
+    const responses = await Promise.all([
+      app.inject({ method: 'POST', url: '/api/bookings', payload }),
+      app.inject({ method: 'POST', url: '/api/bookings', payload }),
+    ]);
+
+    expect(responses.map((response) => response.statusCode)).toEqual([201, 201]);
+    const bodies = responses.map((response) => response.json());
+    expect(new Set(bodies.map((body) => body.id)).size).toBe(1);
+    expect(bodies.map((body) => body.replayed).sort()).toEqual([false, true]);
+
+    const remaining = await dataSource.query(
+      `SELECT "available_seats" FROM "ticket_types" WHERE "id" = $1`,
+      [sameKeyTicketTypeId],
+    );
+    expect(remaining[0].available_seats).toBe(0);
+
+    const count = await dataSource.query(
+      `SELECT COUNT(*)::int AS "count" FROM "bookings" WHERE "ticket_type_id" = $1`,
+      [sameKeyTicketTypeId],
     );
     expect(count[0].count).toBe(1);
   });

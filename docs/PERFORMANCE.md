@@ -22,10 +22,12 @@ This is a correctness-oriented local implementation, not a throughput benchmark.
 2. `queryRunner.connect()` and `queryRunner.startTransaction()`.
 3. Lock the selected `ticket_types` row with `pessimistic_write`.
 4. Verify the ticket type belongs to the selected event.
-5. Check `available_seats >= quantity`.
-6. Upsert the browser-session user.
-7. Decrement `available_seats` and insert the booking.
-8. Commit, or roll back on any failure.
+5. Re-check the idempotency key after the lock; a concurrent same-key request may have
+   committed while this transaction waited.
+6. Check `available_seats >= quantity`.
+7. Upsert the browser-session user.
+8. Decrement `available_seats` and insert the booking.
+9. Commit, or roll back on any failure.
 
 The lock is scoped to one ticket type row. Different ticket types do not block each other,
 and the transaction does not call an external service.
@@ -38,15 +40,19 @@ different payload returns `409`.
 
 ## Concurrency evidence
 
-The integration test sends two concurrent requests for a ticket type with one remaining
-seat. It asserts:
+The last-seat integration test sends two concurrent requests with different idempotency
+keys for a ticket type with one remaining seat. It asserts:
 
 - one request returns `201`;
 - one request returns `409`;
 - `available_seats` ends at `0`;
 - only one booking row exists for that ticket type.
 
-The full integration suite passed locally: 14 tests across 1 suite. This is local
+A second test sends two concurrent requests with the **same** idempotency key for a
+one-seat ticket type. It asserts both requests return `201` with the same booking ID, one
+response is marked as a replay, inventory ends at `0`, and only one booking row exists.
+
+The full integration suite passed locally: 15 tests across 1 suite. This is local
 correctness evidence, not proof of production capacity.
 
 ## Not measured

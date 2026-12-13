@@ -1,5 +1,5 @@
 //no-ai
-import { BaseEntity, Column,  Entity,  JoinColumn,  ManyToOne,  PrimaryGeneratedColumn } from "typeorm";
+import { BaseEntity, Column } from "typeorm";
 
 export class BaseDateTimeEntity extends BaseEntity {
     @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })

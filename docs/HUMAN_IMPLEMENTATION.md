@@ -2,25 +2,25 @@
 
 ## Current state
 
-| Area                            | State                                                                                     |
-| ------------------------------- | ----------------------------------------------------------------------------------------- |
-| API transport                   | Working NestJS/Fastify app                                                                |
-| Frontend console                | Working React console; shows real HTTP results and server-backed bookings                 |
-| Browser session                 | `localStorage` plus `POST /api/users/session`                                             |
-| Users table                     | Persisted by session ID                                                                   |
-| Event catalogue                 | `GET /api/events` returns events with nested ticket types                                 |
-| Swagger                         | `/api/docs` and `/api/docs-json` generated from controllers                               |
-| Frontend event picker           | Event/ticket selectors load from `GET /api/events`; sold-out options are disabled          |
-| Health                          | Liveness and database-backed readiness                                                    |
-| Booking endpoint                | `POST /api/bookings` implemented with a TypeORM transaction and row lock                  |
-| Booking history                 | `GET /api/bookings?sessionId=...` scoped to the browser session                           |
-| Booking transaction/concurrency | `pessimistic_write` lock on the selected ticket type; rollback on failure                 |
-| Idempotency                     | Unique key; same-payload replay returns the existing booking; different payload -> `409`  |
-| Payments                        | None                                                                                      |
-| Migration runner                | TypeORM configured; guarded expand-only runner                                            |
-| Entity layout                   | Event entity in `modules/events`; ticket type in `modules/bookings`; compatibility shims   |
-| Demo seed data                  | Guarded local events/ticket types via `pnpm seed`                                         |
-| AWS deployment                  | Terraform scaffold only; not applied                                                      |
+| Area                            | State                                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| API transport                   | Working NestJS/Fastify app                                                               |
+| Frontend console                | Working React console; shows real HTTP results and server-backed bookings                |
+| Browser session                 | `localStorage` plus `POST /api/users/session`                                            |
+| Users table                     | Persisted by session ID                                                                  |
+| Event catalogue                 | `GET /api/events` returns events with nested ticket types                                |
+| Swagger                         | `/api/docs` and `/api/docs-json` generated from controllers                              |
+| Frontend event picker           | Event/ticket selectors load from `GET /api/events`; sold-out options are disabled        |
+| Health                          | Liveness and database-backed readiness                                                   |
+| Booking endpoint                | `POST /api/bookings` implemented with a TypeORM transaction and row lock                 |
+| Booking history                 | `GET /api/bookings?sessionId=...` scoped to the browser session                          |
+| Booking transaction/concurrency | `pessimistic_write` lock on the selected ticket type; rollback on failure                |
+| Idempotency                     | Unique key; same-payload replay returns the existing booking; different payload -> `409` |
+| Payments                        | None                                                                                     |
+| Migration runner                | TypeORM configured; guarded expand-only runner                                           |
+| Entity layout                   | Event entity in `modules/events`; ticket type in `modules/bookings`; compatibility shims |
+| Demo seed data                  | Guarded local events/ticket types via `pnpm seed`                                        |
+| AWS deployment                  | Terraform scaffold only; not applied                                                     |
 
 The booking implementation exists because Nimesh explicitly requested it for this exercise.
 The reserved markers remain for review, and the production policy decisions below are still
@@ -105,7 +105,9 @@ The current integration tests cover:
 - a sold-out ticket type;
 - a session-scoped booking list;
 - two concurrent requests for the last seat: one `201`, one `409`, zero remaining seats,
-  and one booking row.
+  and one booking row;
+- two concurrent requests with the same idempotency key: both `201`, same booking ID, one
+  replay, zero remaining seats, and one booking row.
 
 Still needed for a production claim:
 
@@ -205,18 +207,18 @@ the same table mapping. Remove the shims when the entity move is completed.
 
 ## Marker inventory
 
-| File                                                | Purpose                                                |
-| --------------------------------------------------- | ------------------------------------------------------ |
-| `apps/api/src/modules/bookings/bookings.service.ts` | Booking transaction and business metric recording      |
-| `apps/api/src/modules/bookings/bookings.controller.ts` | Session booking list boundary                       |
-| `apps/api/src/modules/events/events.repo.ts`        | Event visibility, filtering, and ordering policy       |
-| `apps/api/src/modules/events/events.service.ts`     | Event read-model policy                                |
-| `infra/terraform/environments/production/main.tf`   | Provisional pool values                                |
-| `infra/terraform/modules/networking/main.tf`        | NAT topology/cost                                      |
-| `infra/terraform/modules/ecs/main.tf`               | Task sizing and autoscaling thresholds                 |
-| `infra/terraform/modules/rds/main.tf`               | Sizing, IOPS, backup/recovery, Multi-AZ cost           |
-| `infra/terraform/modules/iam/main.tf`               | GitHub OIDC subject restriction                        |
-| `scripts/migrate.sh`                                | Migration compatibility, approval, and rollback policy |
+| File                                                   | Purpose                                                |
+| ------------------------------------------------------ | ------------------------------------------------------ |
+| `apps/api/src/modules/bookings/bookings.service.ts`    | Booking transaction and business metric recording      |
+| `apps/api/src/modules/bookings/bookings.controller.ts` | Session booking list boundary                          |
+| `apps/api/src/modules/events/events.repo.ts`           | Event visibility, filtering, and ordering policy       |
+| `apps/api/src/modules/events/events.service.ts`        | Event read-model policy                                |
+| `infra/terraform/environments/production/main.tf`      | Provisional pool values                                |
+| `infra/terraform/modules/networking/main.tf`           | NAT topology/cost                                      |
+| `infra/terraform/modules/ecs/main.tf`                  | Task sizing and autoscaling thresholds                 |
+| `infra/terraform/modules/rds/main.tf`                  | Sizing, IOPS, backup/recovery, Multi-AZ cost           |
+| `infra/terraform/modules/iam/main.tf`                  | GitHub OIDC subject restriction                        |
+| `scripts/migrate.sh`                                   | Migration compatibility, approval, and rollback policy |
 
 ## What not to do
 

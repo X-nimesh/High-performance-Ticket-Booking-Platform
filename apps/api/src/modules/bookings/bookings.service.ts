@@ -68,9 +68,7 @@ function normalizeRequest(dto: CreateBookingDto): NormalizedBookingRequest {
   const idempotencyKey = dto.idempotencyKey.trim();
 
   if (!eventId || !ticketTypeId || !idempotencyKey) {
-    throw new BadRequestException(
-      'eventId, ticketTypeId, and idempotencyKey must not be blank',
-    );
+    throw new BadRequestException('eventId, ticketTypeId, and idempotencyKey must not be blank');
   }
   if (!Number.isInteger(dto.quantity) || dto.quantity < 1) {
     throw new BadRequestException('quantity must be a positive integer');
@@ -112,9 +110,9 @@ export class BookingsService {
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
-    await queryRunner.startTransaction();
 
     try {
+      await queryRunner.startTransaction();
       // #nimesh_here
       // The booking transaction and row-level lock live here. Payment behaviour,
       // business metrics, and production isolation/sizing decisions are still separate.
@@ -131,6 +129,19 @@ export class BookingsService {
           'The selected ticket type does not belong to the selected event.',
         );
       }
+
+      // A concurrent request with the same key may have committed while this request
+      // waited for the row lock. Resolve it as a replay before checking inventory.
+      const replayAfterLock = await this.findBookingByKeyWithManager(
+        queryRunner.manager,
+        request.idempotencyKey,
+      );
+      if (replayAfterLock) {
+        await queryRunner.rollbackTransaction();
+        this.assertSameBooking(replayAfterLock, request);
+        return this.toResponse(replayAfterLock, true);
+      }
+
       if (ticketType.availableSeats < request.quantity) {
         throw new ConflictException('Not enough seats are available for this ticket type.');
       }
@@ -178,9 +189,7 @@ export class BookingsService {
           this.assertSameBooking(replay, request);
           return this.toResponse(replay, true);
         }
-        throw new ConflictException(
-          'This email is already linked to another browser session.',
-        );
+        throw new ConflictException('This email is already linked to another browser session.');
       }
 
       throw error;
@@ -209,17 +218,21 @@ export class BookingsService {
     return bookings.map((booking) => this.toResponse(booking, false));
   }
 
-  private async findBookingByKey(idempotencyKey: string): Promise<BookingEntity | null> {
-    return this.dataSource.getRepository(BookingEntity).findOne({
+  private findBookingByKey(idempotencyKey: string): Promise<BookingEntity | null> {
+    return this.findBookingByKeyWithManager(this.dataSource.manager, idempotencyKey);
+  }
+
+  private findBookingByKeyWithManager(
+    manager: EntityManager,
+    idempotencyKey: string,
+  ): Promise<BookingEntity | null> {
+    return manager.findOne(BookingEntity, {
       where: { idempotencyKey },
       relations: { user: true, ticketType: { event: true } },
     });
   }
 
-  private assertSameBooking(
-    existing: BookingEntity,
-    request: NormalizedBookingRequest,
-  ): void {
+  private assertSameBooking(existing: BookingEntity, request: NormalizedBookingRequest): void {
     const same =
       existing.user?.sessionId === request.customer.sessionId &&
       existing.ticketType?.id === request.ticketTypeId &&

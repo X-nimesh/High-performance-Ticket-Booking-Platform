@@ -85,6 +85,8 @@ The local implementation provides:
 
 - A concurrent last-seat test with two requests: one `201`, one `409`, zero remaining seats,
   and one booking row.
+- A concurrent same-key test: two `201` responses, the same booking ID, one replay, zero
+  remaining seats, and one booking row.
 - A duplicate-request test proving idempotency does not create a second allocation.
 - Sold-out, event-mismatch, and same-key/different-payload conflict tests.
 

@@ -39,12 +39,13 @@ remain reserved for the human owner.
 ## Position of the AI-generated scaffold
 
 - `bookings.idempotency_key` has a unique constraint.
-- The service checks the key before opening the transaction.
+- The service checks the key before opening the transaction and again after acquiring the
+  ticket-type row lock.
 - Replaying the same key with the same event, ticket type, quantity, and session returns the
   existing booking without decrementing inventory again.
 - Reusing the key with a different payload returns `409`.
-- Concurrent same-key requests are also protected by the unique constraint; the loser
-  rolls back and resolves the existing booking or returns a conflict.
+- Concurrent same-key requests resolve to the committed booking when the payload matches;
+  the unique constraint remains the final backstop.
 - There is no idempotency table, TTL, cleanup job, or production retry policy.
 - The frontend generates a new key per attempt and rotates it after a successful booking.
 

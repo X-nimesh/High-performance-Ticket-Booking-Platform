@@ -27,7 +27,8 @@
 - `GET /api/bookings?sessionId=...` returns the session's recent bookings.
 - The frontend refreshes events and the server booking list after a successful booking.
 - Swagger UI at `/api/docs` and OpenAPI JSON at `/api/docs-json`.
-- Health endpoints, integration tests, and the concurrent last-seat test.
+- Health endpoints, integration tests, the concurrent last-seat test, and the concurrent
+  same-idempotency-key replay test.
 - Guarded local/demo seeder for events and ticket types (`ALLOW_DB_SEED=true pnpm seed`).
 - One console line per request: method, path, status, and duration.
 - Docker Compose for PostgreSQL, API, and frontend.
@@ -98,9 +99,11 @@ future human review.
 - `pnpm test` passed; 4 suites, 8 tests.
 - `pnpm build` passed; Nest and Vite production builds.
 - `pnpm --filter @techkraft/api migration:show` passed; initial migration applied.
-- `pnpm test:integration` passed; 14 tests in 1 suite.
+- `pnpm test:integration` passed; 15 tests in 1 suite.
 - The concurrent last-seat test returned one `201` and one `409`, left
   `available_seats = 0`, and created one booking row.
+- The concurrent same-key test returned two `201` responses with the same booking ID, one
+  replay, zero remaining seats, and one booking row.
 - `POST /api/bookings` against the Docker API returned `201` and decremented inventory.
 - `GET /api/bookings?sessionId=...` returned the session booking.
 - `GET /api/docs` and `GET /api/docs-json` returned `200`.

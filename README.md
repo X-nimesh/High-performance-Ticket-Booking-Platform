@@ -106,7 +106,8 @@ Implemented on Nimesh's explicit request for this exercise:
 - idempotency replay/conflict handling;
 - browser-session user upsert inside the booking path;
 - session-scoped booking history and frontend booking state;
-- PostgreSQL integration and concurrent last-seat tests.
+- PostgreSQL integration tests, including concurrent last-seat and concurrent same-key
+  idempotency cases.
 
 Still human-owned or not claimed:
 

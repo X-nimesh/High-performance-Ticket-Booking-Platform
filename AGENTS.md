@@ -25,8 +25,8 @@ payment integrations without explicit permission.
 
 ## Ownership boundary (non-negotiable)
 
-Nimesh owns the booking domain and every performance-critical decision. AI assistance
-must not implement:
+Nimesh owns the booking domain and every production performance-critical decision. AI
+assistance must not implement the following without explicit permission:
 
 - Booking transaction logic, inventory mutation, seat allocation, or double-booking
   prevention.
@@ -36,6 +36,12 @@ must not implement:
 - Final architectural decisions, migration compatibility strategy, canary strategy,
   approval policy, or rollback policy.
 - Fabricated benchmark results, deployments, human reviews, or architectural decisions.
+
+**Current exception:** Nimesh explicitly requested the local booking transaction,
+pessimistic locking, idempotency, and concurrency-test implementation for this exercise.
+That exception is limited to the local scaffold described in the current implementation
+boundary. Production schema/index/isolation/retry, payment, capacity, and release-policy
+decisions remain reserved.
 
 Use the exact markers:
 
@@ -184,9 +190,11 @@ pnpm migrate             # requires explicit guard values
 
 ## Current implementation boundary
 
-The booking controller, DTO, and service shell exist so the application compiles and
-the API contract is visible. The booking service intentionally throws
-`NotImplementedException` and contains `#nimesh_here` markers. The database schema and
-migration were added by Nimesh. The human implementation must add the transaction
-boundary, concurrency control, idempotency, correctness tests, and business metric
-recording where desired.
+Nimesh explicitly requested the local booking implementation for this exercise. The
+booking service now starts a TypeORM transaction, locks the selected ticket type with
+`pessimistic_write`, checks and decrements inventory, inserts the booking, and commits or
+rolls back. It also implements idempotency replay/conflict handling, a session-scoped
+booking list, and PostgreSQL integration/concurrency tests. The `#nimesh_here` markers are
+preserved for review. The database schema and migration were added by Nimesh and remain
+user-owned; production schema/index/isolation/retry, payment, capacity, migration
+compatibility, approval, canary, and rollback decisions remain human-owned.

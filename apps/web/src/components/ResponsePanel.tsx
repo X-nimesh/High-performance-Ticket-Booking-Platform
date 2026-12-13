@@ -23,17 +23,7 @@ function outcomeFor(result: BookingAttempt['result']): {
       tone: 'ok',
       title: 'Booking accepted',
       detail:
-        'The API returned a success status. Validate the response against the human-owned booking contract and inventory invariant before trusting it.',
-    };
-  }
-
-  if (result.status === 501) {
-    return {
-      tone: 'warn',
-      title: 'Booking engine reserved',
-      detail:
-        message ??
-        'The API contract is live, but the booking transaction is intentionally unimplemented. This is the expected scaffold response.',
+        'The API returned a success status. Check the booking ID, remaining seats, and replay flag in the response body below.',
     };
   }
 
@@ -43,7 +33,7 @@ function outcomeFor(result: BookingAttempt['result']): {
       title: 'Inventory or idempotency conflict',
       detail:
         message ??
-        'The request reached the booking boundary but conflicts with existing state. The final conflict semantics are human-owned.',
+        'The request conflicts with current inventory or a previously used idempotency key. See the response body for the server message.',
     };
   }
 
@@ -51,7 +41,7 @@ function outcomeFor(result: BookingAttempt['result']): {
     return {
       tone: 'warn',
       title: 'Request throttled',
-      detail: message ?? 'The request was rejected before reaching the booking boundary.',
+      detail: message ?? 'The request was rejected by an upstream proxy.',
     };
   }
 
@@ -59,7 +49,7 @@ function outcomeFor(result: BookingAttempt['result']): {
     return {
       tone: 'warn',
       title: 'Request rejected',
-      detail: message ?? 'The request failed validation at the API boundary.',
+      detail: message ?? 'The request failed validation.',
     };
   }
 
@@ -164,17 +154,6 @@ export function ResponsePanel({ attempt }: { attempt: BookingAttempt | null }) {
           <dd>{new Date(attempt.at).toLocaleTimeString()}</dd>
         </div>
       </dl>
-
-      {attempt.result.status === 501 ? (
-        <div className="callout callout-warn">
-          <strong>Expected in this scaffold</strong>
-          <p>
-            The UI is complete, but the server-side transaction is reserved. Nimesh owns the schema,
-            locking, idempotency, and inventory mutation in{' '}
-            <code>apps/api/src/modules/bookings/bookings.service.ts</code>.
-          </p>
-        </div>
-      ) : null}
 
       <details className="disclosure" open>
         <summary>Response body</summary>
