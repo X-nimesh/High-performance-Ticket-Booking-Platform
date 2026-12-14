@@ -9,6 +9,7 @@ import type { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingEntity } from './entities/bookings.entity';
 import { TicketTypeEntity } from './entities/ticketTypes.entity';
 import { UserEntity } from './entities/users.entity';
+import { PaymentService } from './paryment.service';
 
 type NormalizedCustomer = {
   name: string;
@@ -97,7 +98,9 @@ function toMinorUnits(price: string | number): number {
 
 @Injectable()
 export class BookingsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(private readonly dataSource: DataSource,
+    private readonly paymentService: PaymentService
+  ) { }
 
   async createBooking(dto: CreateBookingDto): Promise<BookingResponse> {
     const request = normalizeRequest(dto);
@@ -128,7 +131,7 @@ export class BookingsService {
           'The selected ticket type does not belong to the selected event.',
         );
       }
-
+      await this.paymentService.processPayment(toMinorUnits(ticketType.price) * request.quantity, 'credit_card');
       // A concurrent request with the same key may have committed while this request
       // waited for the row lock. Resolve it as a replay before checking inventory.
       const replayAfterLock = await this.findBookingByKeyWithManager(

@@ -11,7 +11,7 @@ check. The documentation consolidation was AI-assisted.
 Nimesh wrote the user-owned `//no-ai` entities and initial migration. The AI did not
 change the canonical definitions; two compatibility re-exports were kept with Nimesh’s
 approval. The user-owned base entity lint cleanup landed separately. Reserved
-`#nimesh_here` markers are not authorship claims. Payments, production schema/locking,
+`#nimesh_here` . Payments, production schema/locking,
 capacity, catalogue exposure, release policy, and AWS deployment decisions remain open
 and owned by Nimesh.
 
