@@ -6,7 +6,7 @@ import { EventEntity } from './entities/events.entity';
 import { TicketTypeEntity } from './entities/ticketTypes.entity';
 import { UserEntity } from './entities/users.entity';
 import { BookingEntity } from './entities/bookings.entity';
-import { PaymentService } from './paryment.service';
+import { PaymentService } from './payment.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([BookingEntity, UserEntity, TicketTypeEntity, EventEntity])],

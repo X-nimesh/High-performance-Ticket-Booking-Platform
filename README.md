@@ -27,10 +27,16 @@ host’s. Rebuild with `docker compose --profile app up -d --build` after depend
 
 Migrations run explicitly, never at API startup, and schema synchronization is off.
 The migration runner requires `DATABASE_URL` and the two guards shown above; the seed
-runner also requires `DATABASE_URL`. The seed adds two demo events and three ticket types,
+runner also requires `DATABASE_URL`. The seed adds two demo events and five ticket types,
 never creates bookings, and never resets seats on a rerun. Use it only on a local demo database.
 To inspect the current migration state, run `pnpm --filter @techkraft/api migration:show`.
 Do not commit `.env`, credentials, or secrets.
+
+## AI Usage Overview
+
+Most of the frontend code was written by AI because the UI is simple. Repetitive backend
+boilerplate was also AI-assisted. The core business logic and user-management decisions are
+owned by [Nimesh](https://linkedin.com/in/x-nimesh).
 
 ## Application architecture
 
@@ -108,6 +114,94 @@ integration tests passed. For one seat, 2 concurrent requests yielded one `201` 
 The concurrent same-key integration test returned two `201`s with the same booking ID,
 one replay, and one seat allocation. These are correctness checks, not benchmarks.
 
+## Architectural Discussion
+
+To maintain scalability, performance, and high availability, several key considerations apply.
+
+#### 1. Scalability — 1 Million DAU and 50,000 Concurrent Users
+
+The architecture is designed to scale horizontally based on application demand. Assuming each
+of the 50k concurrent users makes one request every 10 seconds, the system would receive
+around 5K requests per second during peak hours.
+
+- **Frontend scaling:** The frontend is served via CloudFront and S3, which can handle a large
+  number of concurrent users and distribute load across multiple edge locations. This keeps
+  latency low and response times fast for globally distributed users.
+- **Backend scaling:**
+  - **ALB distribution:** The Application Load Balancer (ALB) distributes incoming requests
+    across multiple backend instances.
+  - **ECS Fargate:** Allows horizontal scaling based on traffic and CPU/memory utilization.
+  - **Redis:** Can cache frequently accessed data such as event details and user sessions to
+    reduce database load and improve response times.
+  - **Database:** Connection pooling and rate limiting help prevent database overload. Read
+    replicas can offload read traffic from the primary database.
+
+  Scaling the backend alone will not solve database contention. For high-demand events,
+  inventory partitioning, sharding, or a virtual waiting room can be introduced. The API is
+  stateless behind the ALB, and CloudFront/S3 place the frontend closer to global users. A
+  single-region deployment still has higher latency for distant users; multi-region is a
+  later step.
+
+#### 2. Performance — Booking p95 < 500 ms
+
+To achieve this target, I would focus on:
+
+- Using Fastify for the backend, which has high performance and low overhead.
+- Proper database indexing and query optimization.
+- Keeping the database transaction short to reduce lock contention.
+- Using database pooling.
+- Moving non-critical work such as notification and email processing to asynchronous jobs
+  (for example SQS or SNS). If payment becomes an external call, use an idempotent
+  payment/outbox flow rather than holding the row lock during the provider call.
+
+The implementation maintains an `available_seats` counter, so the booking path does not
+aggregate confirmed bookings. If the counter is rebuilt from bookings, that query can become
+expensive as data grows; a maintained counter avoids that cost.
+
+We need to measure latency, throughput, and error rates under different traffic loads and
+optimize accordingly. Load testing and profiling can identify bottlenecks and areas for
+improvement.
+
+### High Availability — 99.99%
+
+To achieve four nines of availability, focus on architecture first and minimize single points
+of failure.
+
+- Deploy multiple ECS instances across multiple AZs (Availability Zones) so the application
+  can still serve requests if one AZ fails.
+- Use ALB health checks to route traffic away from unhealthy instances.
+- Use RDS multi-AZ deployment and automatic failover to minimize downtime.
+- Configure monitoring, alerts, database backups, and recovery mechanisms.
+
+During failures, booking consistency should take priority over availability.
+
+These are design strategies to address the requirements. Actual capacity, performance, and
+availability should be measured through load testing and failure testing in a production-like
+environment.
+
+## Design Decisions and Trade-offs
+While designing the booking platform, several trade-offs were made to balance complexity, performance, and maintainability.
+
+- PostgreSQL and Pessimistic Locking
+
+  PostgreSQL was selected specifically for its robust ACID transaction compliance and row-level locking mechanisms. To avert the risk of concurrent inventory overbooking, I implemented pessimistic locking via `SELECT FOR UPDATE` on the ticket type records, thereby ensuring that simultaneous booking attempts by multiple users could not result in duplicate reservations.
+
+  **Trade-off**: This ensures consistency, even across multiple backend instances, but concurrent bookings for the same ticket type need to wait for the lock. This could become a bottleneck for highly demanded events.
+- Maintaining Available Seats:
+  Initially, i considered calculating available seats from bookings yable, but this would require aggragation queries that could become expensive as booking number grows.
+  Instead, I decided to maintain an `available_seats` counter in the `ticket_types` table, which is decremented upon successful bookings. This allows for quick availability checks without expensive queries.
+  
+  **Trade-off**s: Availability checks are faster, but we need to ensure the counter and booking records always remain consistent. This is handled through database transactions and locking.
+-  Application Architecture:
+  I chose *NestJS* with **Fastify** for the backend  cause it provides structured architecture which is easy to maintain and fastify offers lowere latency and better performance then express.
+
+    **Trade-off**: This makes development, testing, and deployment simpler. As the system grows, independent services could be introduced where there is a clear need for separate scaling or deployment.
+- Current Limitations:
+   The current implementation supports booking a single ticket tier per request. It relies on database-level locking, which can limit the number of concurrent booking for the same ticket for a popular events. 
+    
+    For larger scale traffic, i would first benchmark the sustem and indetify the bottelneck before changeing the approches such as partioning inventory, waiting rooms etc.
+
+
 ## Proposed AWS architecture
 
 This section describes the proposed AWS topology. No infrastructure code or deployment is
@@ -147,16 +241,16 @@ instead of static keys, publishes to ECR, rolls out a new ECS task definition, c
 readiness, and publishes static assets to S3/CloudFront. GitHub environment reviewers must
 be configured; a migration runner needs private access to RDS. Use expand-before-rollout
 and approve any later contract separately. No Actions execution, rollout, or rollback drill
-has been verified. See the [release checklist](docs/DEPLOYMENT.md) for open gates.
+has been verified.
 
 ## Assignment records and ownership
 
 Nimesh wrote the user-owned `//no-ai` schema and initial migration. The local booking
 implementation was AI-assisted at his request, as were the scaffolding, workflows, and tests.
-The `#nimesh_here` markers identify reserved work, not authorship. Production decisions on
+The `#nimesh_here` markers identify reserved work. Production decisions on
 constraints, isolation and retries, payments, catalogue visibility, capacity, and release and
 recovery policy remain Nimesh’s. Compatibility re-exports preserve the existing entity
 imports without duplicate TypeORM mappings.
 
 Supporting records: [Architecture review](docs/architecture/overview.md) ·
-[AI usage](docs/AI_USAGE.md) · [Deployment checklist](docs/DEPLOYMENT.md).
+[AI usage](docs/AI_USAGE.md).

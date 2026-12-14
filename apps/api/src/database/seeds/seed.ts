@@ -59,7 +59,7 @@ const TICKET_TYPES = [
     availableSeats: 60,
   },
   {
-    id: '33333333-3333-4333-8333-111111111111',
+    id: '33333333-3333-4333-8334-111111111111',
     eventId: EVENTS[1].id,
     name: 'Front Row',
     price: 50,
@@ -67,7 +67,7 @@ const TICKET_TYPES = [
     availableSeats: 60,
   },
   {
-    id: '33333333-3333-4333-8333-111111111111',
+    id: '33333333-3333-4333-8334-222222222222',
     eventId: EVENTS[1].id,
     name: 'VIP',
     price: 100,

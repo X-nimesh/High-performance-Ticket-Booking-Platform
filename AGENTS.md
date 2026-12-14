@@ -76,8 +76,7 @@ apps/
 └── web/                 React/Vite booking console
 docs/
 ├── architecture/
-├── AI_USAGE.md
-└── DEPLOYMENT.md
+└── AI_USAGE.md
 scripts/
 └── migrate.sh
 ```
@@ -131,7 +130,7 @@ Never claim the architecture guarantees a specific availability figure.
 
 ## Documentation
 
-- Deployment, architecture, and AI usage documents.
+- Architecture and AI usage documents.
 - Documentation must include verification results and clearly label proposed or
   untested architecture.
 

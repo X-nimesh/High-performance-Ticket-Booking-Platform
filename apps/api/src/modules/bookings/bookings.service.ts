@@ -9,7 +9,7 @@ import type { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingEntity } from './entities/bookings.entity';
 import { TicketTypeEntity } from './entities/ticketTypes.entity';
 import { UserEntity } from './entities/users.entity';
-import { PaymentService } from './paryment.service';
+import { PaymentService } from './payment.service';
 
 type NormalizedCustomer = {
   name: string;
@@ -105,8 +105,11 @@ export class BookingsService {
   async createBooking(dto: CreateBookingDto): Promise<BookingResponse> {
     const request = normalizeRequest(dto);
 
+    // fast path for retried requests. If the booking already exists, then return it without starting a transaction.
     const existing = await this.findBookingByKey(request.idempotencyKey);
     if (existing) {
+      // Prevent the same idempotency key from being reused
+      // with a different booking payload.
       this.assertSameBooking(existing, request);
       return this.toResponse(existing, true);
     }
@@ -115,9 +118,14 @@ export class BookingsService {
     await queryRunner.connect();
 
     try {
-      await queryRunner.startTransaction();
       // #nimesh_here
-      // The booking transaction and row-level lock live here. Payment behaviour,
+      // Inventory update and booking creation should be within a same transaction to ensure automocity.
+      await queryRunner.startTransaction();
+      // Pessimistic Row Locking
+      // Lock the ticket type row for select or update to prevent concurrent inventory modificationss.
+      // If two user tries to book the same ticket type, the seconf transaction waits until the first one commits or rolls back.
+      // this prevent the double booking accorss multiple application instances,
+      //  altough it allows booking for different ticket types to procees concurrently.
       const ticketType = await queryRunner.manager.findOne(TicketTypeEntity, {
         where: { id: request.ticketTypeId },
         lock: { mode: 'pessimistic_write' },
@@ -131,9 +139,12 @@ export class BookingsService {
           'The selected ticket type does not belong to the selected event.',
         );
       }
-      await this.paymentService.processPayment(toMinorUnits(ticketType.price) * request.quantity, 'credit_card');
-      // A concurrent request with the same key may have committed while this request
-      // waited for the row lock. Resolve it as a replay before checking inventory.
+      // Recheck idempotencyy after acquiring the lock because another
+      // request with the same key may have completed while this
+      // transaction was waiting.
+      //
+      // This also prevents a successful booking retry from being
+      // incorrectly rejected due to insufficient inventoryy.
       const replayAfterLock = await this.findBookingByKeyWithManager(
         queryRunner.manager,
         request.idempotencyKey,
@@ -144,11 +155,22 @@ export class BookingsService {
         return this.toResponse(replayAfterLock, true);
       }
 
+      // availability is checked after acquiring the row lock to ensure the decision is based on latest inventory.
+      // This prevents concurrent req from booking the same inventory.
       if (ticketType.availableSeats < request.quantity) {
         throw new ConflictException('Not enough seats are available for this ticket type.');
       }
+      // payment SImulation: In a real-world scenario, this would be an external API call to a payment gateway.
+      const paymentStatus = await this.paymentService.processPayment(toMinorUnits(ticketType.price) * request.quantity, 'credit_card');
+
+      if (!paymentStatus) {
+        throw new ConflictException('Payment failed. Please try again.');
+      }
 
       const user = await this.upsertUser(queryRunner.manager, request.customer);
+
+      // Maintain the available seats counter instead of aggregating all confirmed bookings for every req.
+      // Inventory update and booking are performed within same transaction to keep record consistent.
 
       ticketType.availableSeats -= request.quantity;
       await queryRunner.manager.save(ticketType);
@@ -163,8 +185,8 @@ export class BookingsService {
       });
       const saved = await queryRunner.manager.save(booking);
 
+      // Commit the transaction to save the changes.
       await queryRunner.commitTransaction();
-      // #nimesh_end_here
 
       return {
         id: saved.id,
@@ -181,12 +203,15 @@ export class BookingsService {
         createdAt: saved.createdAt ? new Date(saved.createdAt).toISOString() : null,
       };
     } catch (error) {
+      // Rollback uncommited chanegs if anything fails., preventing partial bookiing and inventory updates.
       if (queryRunner.isTransactionActive) {
         await queryRunner.rollbackTransaction();
       }
 
+      // it handles the case where the initial idempotency check is bypassed due to concurrent req,
+      // but the final DB unique contraints act as a final safe guard sagainst duplicate booking records.
       if (isUniqueViolation(error)) {
-        const replay = await this.findBookingByKey(request.idempotencyKey);
+        const replay = await this.findBookingByKeyWithManager(queryRunner.manager, request.idempotencyKey);
         if (replay) {
           this.assertSameBooking(replay, request);
           return this.toResponse(replay, true);
@@ -196,6 +221,7 @@ export class BookingsService {
 
       throw error;
     } finally {
+      // Release the query runner to free up resources and prevent connection leaks.
       await queryRunner.release();
     }
   }

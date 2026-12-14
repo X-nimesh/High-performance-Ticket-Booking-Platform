@@ -92,9 +92,16 @@ function formatDateTime(value: string): string {
   }).format(date);
 }
 
+const USD_PRICE_FORMATTER = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 function formatPrice(value: string | number): string {
   const price = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(price) ? price.toFixed(2) : String(value);
+  return Number.isFinite(price) ? USD_PRICE_FORMATTER.format(price) : String(value);
 }
 
 function validateIdentity(identity: IdentityState): IdentityErrors {
@@ -623,7 +630,8 @@ export function BookingConsole() {
                   </span>
                 ) : selectedEvent ? (
                   <span className="field-hint" id="event-id-hint">
-                    {selectedEvent.venue ?? 'Venue not set'} · {formatDateTime(selectedEvent.startsAt)}
+                    {selectedEvent.venue ?? 'Venue not set'} ·{' '}
+                    {formatDateTime(selectedEvent.startsAt)}
                   </span>
                 ) : (
                   <span className="field-hint" id="event-id-hint">
@@ -633,7 +641,7 @@ export function BookingConsole() {
               </label>
 
               <label className="field">
-                <span className="field-label">Ticket type</span>
+                <span className="field-label">Ticket type (USD)</span>
                 <select
                   value={form.ticketTypeId}
                   onChange={(event) => updateField('ticketTypeId', event.target.value)}
