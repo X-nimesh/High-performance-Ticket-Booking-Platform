@@ -113,29 +113,7 @@ one replay, and one seat allocation. These are correctness checks, not benchmark
 The [production Terraform environment](infra/terraform/environments/production) is the
 assignment proposal. CloudFront serves the frontend, and the browser calls the ALB at a
 separate API origin; CloudFront does not proxy the API in this scaffold.
-
-```mermaid
-flowchart LR
-    Browser --> CF[CloudFront]
-    CF -->|Origin Access Control| S3[(Private S3 frontend)]
-    Browser --> ALB
-    subgraph VPC[Single-region VPC across two AZs]
-        subgraph Public[Public subnets]
-            ALB[Application Load Balancer]
-            NAT[NAT gateway]
-        end
-        subgraph Private[Private subnets]
-            ECS[ECS Fargate API tasks]
-            RDS[(Multi-AZ-capable RDS PostgreSQL)]
-        end
-        ALB -->|Port 3000 / readiness checks| ECS
-        ECS -->|Port 5432| RDS
-        ECS -->|Outbound HTTPS| NAT
-    end
-    NAT --> ECR[ECR images]
-    NAT --> SM[Secrets Manager]
-    NAT --> CW[CloudWatch Logs]
-```
+ <img src="docs/architecture/Ticket-Booking-System-Architecture.png" alt="AWS Architecture" width="600" />
 
 - **Security:** The public ALB accepts 80/443 from configured CIDRs; production HTTPS
   needs an ACM certificate and DNS. Only the ALB can reach the tasks on port 3000, and

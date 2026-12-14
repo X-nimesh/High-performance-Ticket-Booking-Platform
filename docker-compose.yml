@@ -1,53 +1,5 @@
 name: techkraft-booking-platform
 
-x-api-build: &api-build
-  context: .
-  dockerfile: apps/api/Dockerfile
-  target: development
-
-x-web-build: &web-build
-  context: .
-  dockerfile: apps/web/Dockerfile
-  target: development
-
-x-api-environment: &api-environment
-  NODE_ENV: development
-  PORT: '3000'
-  CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://localhost:8080}
-  DATABASE_URL: postgresql://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:-booking_local_only}@postgres:5432/${POSTGRES_DB:-booking}
-  DB_POOL_MAX: ${DB_POOL_MAX:-10}
-  # Docker Desktop bind mounts do not always deliver native file events to tsc watch.
-  TSC_WATCHFILE: UsePolling
-  TSC_WATCHDIRECTORY: UsePolling
-
-x-api-service: &api-service
-  build: *api-build
-  environment: *api-environment
-  working_dir: /workspace
-  command:
-    - sh
-    - -c
-    - pnpm install --frozen-lockfile --config.confirmModulesPurge=false --filter @techkraft/api... && exec pnpm --filter @techkraft/api dev
-  volumes:
-    - .:/workspace
-    - api-node-modules:/workspace/node_modules
-    - api-app-node-modules:/workspace/apps/api/node_modules
-  depends_on:
-    postgres:
-      condition: service_healthy
-  healthcheck:
-    test:
-      [
-        'CMD',
-        'node',
-        '-e',
-        "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-      ]
-    interval: 15s
-    timeout: 3s
-    start_period: 60s
-    retries: 3
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -67,14 +19,53 @@ services:
       retries: 10
 
   backend:
-    <<: *api-service
     profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: development
+    environment:
+      NODE_ENV: development
+      PORT: '3000'
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://localhost:8080}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:-booking_local_only}@postgres:5432/${POSTGRES_DB:-booking}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      # Docker Desktop bind mounts do not always deliver native file events to tsc watch.
+      TSC_WATCHFILE: UsePolling
+      TSC_WATCHDIRECTORY: UsePolling
+    working_dir: /workspace
+    command:
+      - sh
+      - -c
+      - pnpm install --frozen-lockfile --config.confirmModulesPurge=false --filter @techkraft/api... && exec pnpm --filter @techkraft/api dev
     ports:
       - '3000:3000'
+    volumes:
+      - .:/workspace
+      - api-node-modules:/workspace/node_modules
+      - api-app-node-modules:/workspace/apps/api/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
 
   frontend:
-    build: *web-build
     profiles: ['app']
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: development
     working_dir: /workspace
     command:
       - sh
