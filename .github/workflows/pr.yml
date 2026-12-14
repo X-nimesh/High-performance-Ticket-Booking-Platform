@@ -70,23 +70,3 @@ jobs:
 
       - name: Build frontend and backend
         run: pnpm build
-
-  terraform:
-    name: Terraform format and validate
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: '1.9.8'
-
-      - name: Format check
-        run: terraform fmt -check -recursive infra/terraform
-
-      - name: Init without backend
-        run: terraform -chdir=infra/terraform/environments/production init -backend=false -input=false
-
-      - name: Validate
-        run: terraform -chdir=infra/terraform/environments/production validate

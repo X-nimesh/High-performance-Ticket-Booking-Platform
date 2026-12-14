@@ -1,11 +1,11 @@
 # Deployment Review Checklist
 
-See the [root README](../README.md#proposed-aws-architecture) for AWS topology, the sandbox,
-Terraform validation commands, and the CI/CD overview. The
+See the [root README](../README.md#proposed-aws-architecture) for the AWS topology and
+CI/CD overview. No infrastructure code is included. The
 [manual release workflow](../.github/workflows/deploy.yml) is an example, not a verified deployment.
 
-- [ ] Review an account-backed plan, cost, encrypted and locked state, CIDRs, IAM, secrets,
-      TLS/DNS, CORS, and Swagger exposure. Do not apply the assignment scaffold.
+- [ ] Review the proposed AWS design, cost, CIDRs, IAM, secrets, TLS/DNS, CORS, and Swagger
+      exposure before implementing anything.
 - [ ] Configure GitHub `production` environment reviewers and repository/environment-scoped
       OIDC. Supply the workflow variables and bootstrap the ECR image and ECS service.
 - [ ] Fix and verify migration execution from inside the private network before enabling it.
@@ -19,5 +19,5 @@ Terraform validation commands, and the CI/CD overview. The
 - [ ] Agree on canary, approval, and rollback rules; test recovery, restores, and deployment
       failure before making availability claims.
 
-Both Terraform environments passed local validation. No AWS plan, apply, GitHub Actions
-execution, production migration, canary, or rollback drill was performed.
+No AWS resources, GitHub Actions run, production migration, canary, or rollback drill
+exists.

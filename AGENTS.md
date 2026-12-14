@@ -18,7 +18,6 @@ rate limiting, or backpressure infrastructure unless Nimesh explicitly asks for 
 - TypeORM migrations
 - pnpm workspaces
 - Docker Compose for local development
-- Terraform for proposed AWS infrastructure
 
 Do not introduce microservices, Kafka, Kubernetes, Redis, WebSockets, or external
 payment integrations without explicit permission.
@@ -51,14 +50,6 @@ Use the exact markers:
 // #nimesh_end_here
 ```
 
-For Terraform:
-
-```hcl
-# #nimesh_here
-# TODO: Review and configure production scaling parameters.
-# #nimesh_end_here
-```
-
 Preserve every marker during edits. Never move reservation markers into AI-owned code
 or claim that a reserved decision has been made.
 
@@ -71,7 +62,7 @@ verification failure comes from one of those files, report it instead of changin
 2. Double-booking prevention and transactional correctness.
 3. Automated integration and concurrency testing.
 4. CI and Docker.
-5. AWS and Terraform scaffolding.
+5. AWS architecture documentation.
 6. Additional production architecture documentation.
 
 Do not sacrifice correctness or assignment completion for optional infrastructure.
@@ -83,22 +74,9 @@ Infrastructure must remain optional for normal local development.
 apps/
 ├── api/                 NestJS API, TypeORM data source, migrations, tests
 └── web/                 React/Vite booking console
-infra/
-└── terraform/
-    ├── modules/
-    │   ├── networking/
-    │   ├── ecs/
-    │   ├── ecr/
-    │   ├── rds/
-    │   ├── frontend/
-    │   └── iam/
-    └── environments/
-        └── production/
 docs/
 ├── architecture/
-├── decisions/
 ├── AI_USAGE.md
-├── HUMAN_IMPLEMENTATION.md
 └── DEPLOYMENT.md
 scripts/
 └── migrate.sh
@@ -125,25 +103,22 @@ scripts/
 - The booking payload still carries the customer object. Nimesh owns the decision to use
   the persisted user ID or the snapshot inside the transaction.
 
-## AWS infrastructure
+## AWS architecture
 
-Provide a minimal, proposed Terraform implementation. Create it; never apply it and
-never create paid resources. Include VPC across multiple AZs, public ALB, private ECS
-Fargate tasks, ECR, private Multi-AZ-capable RDS PostgreSQL, private S3 frontend bucket,
-CloudFront with OAC, least-privilege security groups, IAM execution/application roles,
-Secrets Manager, CloudWatch logs, configurable autoscaling, and health checks. Use
-variables for environment-specific values; do not hardcode accounts, credentials,
-certificates, domains, or secrets. Leave production sizing, scaling thresholds,
-database capacity, cost trade-offs, pooling, recovery targets, and final decisions to
-Nimesh. Run `terraform fmt` and `terraform validate` where tooling permits. State
-clearly what was and was not validated. Never claim the architecture guarantees a
-specific availability figure.
+Document a proposed AWS topology only. Do not create infrastructure code, apply it, or
+create paid resources. The proposal covers a VPC across multiple AZs, a public ALB,
+private ECS Fargate tasks, ECR, private Multi-AZ-capable RDS PostgreSQL, a private S3
+frontend bucket, CloudFront with OAC, least-privilege security groups, IAM roles,
+Secrets Manager, CloudWatch logs, configurable autoscaling, and health checks. Do not
+hardcode accounts, credentials, certificates, domains, or secrets. Leave production
+sizing, scaling thresholds, database capacity, cost trade-offs, pooling, recovery
+targets, and final decisions to Nimesh. State clearly what was and was not verified.
+Never claim the architecture guarantees a specific availability figure.
 
 ## CI/CD
 
 - PR workflow: lockfile install, lint, type-check, unit tests, explicit expand-only
-  migrations, PostgreSQL integration tests, frontend/backend builds, Terraform
-  validation.
+  migrations, PostgreSQL integration tests, and frontend/backend builds.
 - Container workflow: API image build, immutable commit-SHA tags, dependency and
   container scanning.
 - Deployment workflow: manual or explicitly gated production example using GitHub
@@ -156,22 +131,20 @@ specific availability figure.
 
 ## Documentation
 
-- One ADR per required topic with context, requirements, alternatives, and reserved
-  decision/rationale sections. Do not invent decisions for Nimesh.
-- Deployment, architecture, AI usage, and human implementation documents.
-- AI usage and human implementation status must include verification results and
-  untested infrastructure.
+- Deployment, architecture, and AI usage documents.
+- Documentation must include verification results and clearly label proposed or
+  untested architecture.
 
 ## Verification and honesty rules
 
 - Report actual command results. Do not claim a tool ran if it did not.
 - Do not claim locally generated load is production traffic.
 - Do not claim zero recorded consistency violations proves correctness.
-- Do not claim the Terraform architecture was deployed or tested unless it was.
+- Do not claim the proposed AWS architecture was deployed or tested unless it was.
 - Do not fabricate dashboards, metrics, benchmarks, deployments, or reviews.
-- Every generated infrastructure, workflow, and test file is AI-assisted.
-- Update `docs/AI_USAGE.md`, `docs/HUMAN_IMPLEMENTATION.md`, and `PROGRESS.md` with the
-  real state of the repository after each substantive change.
+- Every generated workflow and test file is AI-assisted.
+- Update `docs/AI_USAGE.md` and `README.md` with the real state of the repository after
+  each substantive change.
 
 ## Local commands
 

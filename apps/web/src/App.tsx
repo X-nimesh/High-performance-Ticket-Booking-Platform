@@ -101,9 +101,8 @@ export default function App() {
           </div>
           <div className="docs-links">
             <code>README.md</code>
-            <code>PROGRESS.md</code>
+            <code>docs/architecture/overview.md</code>
             <code>docs/AI_USAGE.md</code>
-            <code>docs/HUMAN_IMPLEMENTATION.md</code>
             <code>docs/DEPLOYMENT.md</code>
           </div>
         </section>

@@ -10,8 +10,3 @@ coverage/
 !.env.example
 .DS_Store
 *.log
-infra/terraform/**/.terraform/
-infra/terraform/**/*.tfstate
-infra/terraform/**/*.tfstate.*
-infra/terraform/**/*.tfplan
-infra/terraform/**/terraform.tfvars

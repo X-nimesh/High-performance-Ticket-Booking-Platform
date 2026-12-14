@@ -30,7 +30,7 @@ The migration runner requires `DATABASE_URL` and the two guards shown above; the
 runner also requires `DATABASE_URL`. The seed adds two demo events and three ticket types,
 never creates bookings, and never resets seats on a rerun. Use it only on a local demo database.
 To inspect the current migration state, run `pnpm --filter @techkraft/api migration:show`.
-Do not commit `.env`, Terraform variable or state files, credentials, or secrets.
+Do not commit `.env`, credentials, or secrets.
 
 ## Application architecture
 
@@ -110,10 +110,11 @@ one replay, and one seat allocation. These are correctness checks, not benchmark
 
 ## Proposed AWS architecture
 
-The [production Terraform environment](infra/terraform/environments/production) is the
-assignment proposal. CloudFront serves the frontend, and the browser calls the ALB at a
-separate API origin; CloudFront does not proxy the API in this scaffold.
- <img src="docs/architecture/Ticket-Booking-System-Architecture.png" alt="AWS Architecture" width="600" />
+This section describes the proposed AWS topology. No infrastructure code or deployment is
+included in this repository. CloudFront serves the frontend, and the browser calls the ALB
+at a separate API origin; CloudFront does not proxy the API in this design.
+
+<img src="docs/architecture/Ticket-Booking-System-Architecture.png" alt="AWS Architecture" width="600" />
 
 - **Security:** The public ALB accepts 80/443 from configured CIDRs; production HTTPS
   needs an ACM certificate and DNS. Only the ALB can reach the tasks on port 3000, and
@@ -133,47 +134,18 @@ separate API origin; CloudFront does not proxy the API in this scaffold.
   database connection limits, backup/recovery targets, and cost first. No browser E2E,
   load benchmark, crash/restart, or multi-instance verification has been recorded.
 
-### Free-account sandbox
+The production proposal includes billable AWS services and is not a free-account setup.
+No infrastructure code, plan, apply, or AWS deployment is included.
 
-The separate [free-account Terraform environment](infra/terraform/environments/free-account)
-proposes a single `t3.micro` in a public subnet with 20 GiB of encrypted gp3 storage. It
-bootstraps Docker and Compose in preparation for an app you add under `/opt/techkraft`; it
-does not deploy the app. Use Session Manager (`terraform output -raw ssm_session_command`
-after deployment; switch to `ec2-user` if the session opens as `ssm-user`). SSH is off unless
-both `key_name` and `ssh_cidr` are set. The sandbox has public HTTP by default, no TLS,
-managed database, backups, or high availability, and none of the ALB/NAT/ECS/RDS/S3/CloudFront
-services in the production proposal. Restrict `http_cidr` before using it and keep real data out.
-The public IP may change on restart, and a newer AMI can cause instance replacement unless
-`ami_id` is pinned. Treat local database data on the instance as disposable.
-
-**Not guaranteed free:** EC2, EBS, public IPv4, and transfer can incur charges depending on
-account eligibility, region, and usage. A budget notification requires an email; it does not
-cap spending. Use local Docker if you need to avoid AWS charges altogether.
-
-### Terraform and CI/CD
-
-```bash
-# From the repository root; substitute production for the production proposal.
-terraform fmt -check -recursive infra/terraform
-terraform -chdir=infra/terraform/environments/free-account init -backend=false
-terraform -chdir=infra/terraform/environments/free-account validate
-```
-
-Both environments previously passed local Terraform validation; sandbox user data passed
-`bash -n` but was not executed on EC2. No AWS plan, apply, or deployment was performed.
-For a later account-backed `terraform plan`, copy the chosen environment’s
-`terraform.tfvars.example` to `terraform.tfvars`, set region and environment-specific values,
-and review cost, IAM, TLS, networking, and encrypted state with locking before planning.
-The full production proposal includes billable services and is not a free-account setup.
-Do not apply this assignment scaffold.
+### CI/CD
 
 The [PR workflow](.github/workflows/pr.yml) installs from the lockfile, lints, type-checks,
-tests against PostgreSQL after guarded expand migrations, builds both apps, and validates
-production Terraform. The [container workflow](.github/workflows/container.yml) builds and
-scans a commit-SHA-tagged API image. The [manual release example](.github/workflows/deploy.yml)
-uses GitHub OIDC instead of static keys, publishes to ECR, rolls out a new ECS task definition,
-checks readiness, and publishes static assets to S3/CloudFront. GitHub environment reviewers
-must be configured; a migration runner needs private access to RDS. Use expand-before-rollout
+tests against PostgreSQL after guarded expand migrations, and builds both apps. The
+[container workflow](.github/workflows/container.yml) builds and scans a commit-SHA-tagged
+API image. The [manual release example](.github/workflows/deploy.yml) uses GitHub OIDC
+instead of static keys, publishes to ECR, rolls out a new ECS task definition, checks
+readiness, and publishes static assets to S3/CloudFront. GitHub environment reviewers must
+be configured; a migration runner needs private access to RDS. Use expand-before-rollout
 and approve any later contract separately. No Actions execution, rollout, or rollback drill
 has been verified. See the [release checklist](docs/DEPLOYMENT.md) for open gates.
 
@@ -186,6 +158,5 @@ constraints, isolation and retries, payments, catalogue visibility, capacity, an
 recovery policy remain Nimesh’s. Compatibility re-exports preserve the existing entity
 imports without duplicate TypeORM mappings.
 
-Supporting records: [ADRs](docs/decisions/README.md) ·
-[Architecture review](docs/architecture/overview.md) · [AI usage](docs/AI_USAGE.md) ·
-[Human implementation checklist](docs/HUMAN_IMPLEMENTATION.md) · [Progress](PROGRESS.md).
+Supporting records: [Architecture review](docs/architecture/overview.md) ·
+[AI usage](docs/AI_USAGE.md) · [Deployment checklist](docs/DEPLOYMENT.md).
